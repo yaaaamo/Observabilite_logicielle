@@ -1,0 +1,11 @@
+=== 1. fichiers de journal sous « journaux » ===
+  journaux/locations.log                   secret=0  fragment=0  champ=0  adresse=0  domaine_seul=2
+  journaux/parc.log                        secret=0  fragment=0  champ=0  adresse=0  domaine_seul=0
+
+=== 2. spans stockés par Jaeger ===
+  service « locations »                    secret=0  fragment=0  champ=0  adresse=0  domaine_seul=0
+  service « parc »                         secret=0  fragment=0  champ=0  adresse=0  domaine_seul=0
+
+OK : 4 source(s) inspectée(s). Aucun mot de passe, même
+     tronqué, aucun nom de champ interdit, aucune adresse complète.
+     Seul le domaine subsiste, ce qui était l'intention.
