@@ -1,0 +1,18 @@
+# Collector + Jaeger. Versions épinglées pour la reproductibilité.
+services:
+  collector:
+    image: otel/opentelemetry-collector:0.162.0
+    container_name: velos-collector
+    command: ["--config=/etc/otel/config.yaml"]
+    volumes:
+      - ./otel-collector-config.yaml:/etc/otel/config.yaml:ro
+    ports:
+      - "4317:4317"   # OTLP gRPC — les deux services Java
+      - "4318:4318"   # OTLP HTTP — le navigateur (CORS)
+    depends_on: [jaeger]
+  jaeger:
+    image: jaegertracing/jaeger:2.22.0
+    container_name: velos-jaeger
+    ports:
+      - "16686:16686" # interface web
+    expose: ["4317"]  # non publié : rien ne parle directement à Jaeger

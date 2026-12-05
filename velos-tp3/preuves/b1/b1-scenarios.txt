@@ -1,0 +1,12 @@
+scénario                        statut    durée  but d'observation
+------------------------------------------------------------------------------------------------
+1. parcours nominal             200          13 ms  le cas qui marche, de bout en bout
+2. ouverture de location        201         455 ms  un jalon métier que personne ne devine
+3. station sans vélo            409          32 ms  un refus, et non une panne
+4. station hors service         503          11 ms  un échec provoqué par L'AUTRE service
+5. abonné refusé                401           3 ms  un secret envoyé pour de bon
+6. rapport d'exploitation       200         633 ms  l'opération lente : où passe le temps ?
+7. restitution                  200          70 ms  la clôture, sa durée et son montant
+
+le scénario le plus long est « 6. rapport d'exploitation » : 633 ms.
+Rien ici ne dit POURQUOI. C'est la question du TP.
