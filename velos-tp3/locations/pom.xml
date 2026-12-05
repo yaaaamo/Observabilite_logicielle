@@ -26,7 +26,27 @@
   <properties>
     <java.version>17</java.version>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+    <!-- TP3 B2 : versions alignées sur l'agent Java OpenTelemetry 2.32.0. -->
+    <otel.version>1.66.0</otel.version>
+    <otel.instrumentation.version>2.32.0</otel.instrumentation.version>
   </properties>
+
+  <!--
+    Aligne toutes les bibliothèques OpenTelemetry sur une même version
+    (sans ce BOM, opentelemetry-context peut arriver dans une version plus
+    ancienne par la dépendance des annotations).
+  -->
+  <dependencyManagement>
+    <dependencies>
+      <dependency>
+        <groupId>io.opentelemetry</groupId>
+        <artifactId>opentelemetry-bom</artifactId>
+        <version>${otel.version}</version>
+        <type>pom</type>
+        <scope>import</scope>
+      </dependency>
+    </dependencies>
+  </dependencyManagement>
 
   <dependencies>
     <dependency>
@@ -45,6 +65,22 @@
       <groupId>com.h2database</groupId>
       <artifactId>h2</artifactId>
       <scope>runtime</scope>
+    </dependency>
+
+    <!--
+      TP3 B2 — API OpenTelemetry, pour l'instrumentation MANUELLE uniquement.
+      L'instrumentation zéro-code ne demande aucune dépendance : l'agent
+      l'apporte. Sans agent, ces appels sont des no-op et le service
+      fonctionne à l'identique (les tests le prouvent).
+    -->
+    <dependency>
+      <groupId>io.opentelemetry</groupId>
+      <artifactId>opentelemetry-api</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>io.opentelemetry.instrumentation</groupId>
+      <artifactId>opentelemetry-instrumentation-annotations</artifactId>
+      <version>${otel.instrumentation.version}</version>
     </dependency>
 
     <dependency>

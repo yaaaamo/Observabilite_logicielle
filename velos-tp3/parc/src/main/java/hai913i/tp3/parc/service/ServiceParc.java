@@ -2,16 +2,18 @@ package hai913i.tp3.parc.service;
 
 import java.util.List;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+
+import io.opentelemetry.instrumentation.annotations.SpanAttribute;
+import io.opentelemetry.instrumentation.annotations.WithSpan;
 
 import hai913i.tp3.parc.depot.ParcDepot;
 import hai913i.tp3.parc.domaine.EtatVelo;
 import hai913i.tp3.parc.domaine.Station;
 import hai913i.tp3.parc.domaine.Velo;
-
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 /**
  * Les règles du parc.
@@ -23,6 +25,12 @@ import org.slf4j.LoggerFactory;
 @Service
 public class ServiceParc {
 
+    /*
+     * Journalisation (étape A2, grille A1 ligne 6) : seul le REFUS d'un
+     * retrait est journalisé, parce que c'est le parc qui sait pourquoi il
+     * dit non. La réussite, la requête HTTP et le SQL sont déjà dans les spans
+     * de l'agent. Le parc ne reçoit aucune donnée personnelle.
+     */
     private static final Logger log = LoggerFactory.getLogger(ServiceParc.class);
 
     private final ParcDepot depot;
@@ -53,22 +61,21 @@ public class ServiceParc {
      * @throws StationIndisponible la station est hors service
      * @throws MouvementImpossible la station n'a plus aucun vélo disponible
      */
-
     public Velo retirer(String code) {
-      Station station = depot.parCode(code).orElse(null);
-      if (station == null) {
-        refusDeRetrait(code, "station_inconnue");
-        throw new StationIntrouvable(code);
-      }
-      if (station.horsService()) {
-        refusDeRetrait(code, "station_hors_service");
-        throw new StationIndisponible(code);
-      }
-      Velo velo = depot.premierDisponible(code).orElse(null);
-      if (velo == null) {
-        refusDeRetrait(code, "aucun_velo");
-        throw new MouvementImpossible("aucun vélo disponible à la station " + code);
-      }
+        Station station = depot.parCode(code).orElse(null);
+        if (station == null) {
+            refusDeRetrait(code, "station_inconnue");
+            throw new StationIntrouvable(code);
+        }
+        if (station.horsService()) {
+            refusDeRetrait(code, "station_hors_service");
+            throw new StationIndisponible(code);
+        }
+        Velo velo = depot.premierDisponible(code).orElse(null);
+        if (velo == null) {
+            refusDeRetrait(code, "aucun_velo");
+            throw new MouvementImpossible("aucun vélo disponible à la station " + code);
+        }
         depot.retirer(velo.identifiant());
         return new Velo(velo.identifiant(), null, EtatVelo.EN_COURSE);
     }
@@ -109,7 +116,17 @@ public class ServiceParc {
      *
      * @throws StationIntrouvable le code ne correspond à aucune station
      */
-    public int indiceRotation(String code) {
+    /*
+     * TP3 B2 (grille A1, ligne 1) — span par ANNOTATION.
+     * L'agent voyait le span serveur GET /stations/{code}/indice-rotation
+     * (≈ 515 ms) mais aucun enfant n'expliquait ≈ 512 ms : l'attente est du
+     * calcul dans le service, que rien ne trace. Ici, il suffit de faire
+     * APPARAÎTRE l'étape : l'annotation est la forme la plus légère, et c'est
+     * l'agent qui crée le span (sans agent, elle ne fait rien).
+     * Nom : l'opération du métier, pas la méthode Java ni la route.
+     */
+    @WithSpan("parc.consolidation_indice")
+    public int indiceRotation(@SpanAttribute("station.code") String code) {
         Station station = station(code);
         List<Velo> velos = depot.velosDe(station.code());
         attendre(consolidationMs);
@@ -130,10 +147,10 @@ public class ServiceParc {
 
     /** WARN : le parc refuse, mais le traitement continue (réponse 4xx/503). */
     private static void refusDeRetrait(String code, String motif) {
-      log.atWarn()
-              .setMessage("parc.retrait_refuse")
-              .addKeyValue("station.code", code)
-              .addKeyValue("motif", motif)
-              .log();
+        log.atWarn()
+           .setMessage("parc.retrait_refuse")
+           .addKeyValue("station.code", code)
+           .addKeyValue("motif", motif)
+           .log();
     }
 }

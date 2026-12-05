@@ -5,22 +5,27 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.slf4j.event.Level;
 import org.springframework.stereotype.Service;
 
 import hai913i.tp3.locations.depot.LocationDepot;
 import hai913i.tp3.locations.domaine.Location;
 import hai913i.tp3.locations.domaine.Tarif;
 import hai913i.tp3.locations.parc.MouvementDistant;
-import hai913i.tp3.locations.parc.ParcDistant;
-import hai913i.tp3.locations.parc.StationDistante;
-
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-import org.slf4j.event.Level;
-
 import hai913i.tp3.locations.parc.MouvementRefuse;
+import hai913i.tp3.locations.parc.ParcDistant;
 import hai913i.tp3.locations.parc.ParcIndisponible;
+import hai913i.tp3.locations.parc.StationDistante;
 import hai913i.tp3.locations.parc.StationInconnue;
+import io.opentelemetry.api.GlobalOpenTelemetry;
+import io.opentelemetry.api.common.AttributeKey;
+import io.opentelemetry.api.common.Attributes;
+import io.opentelemetry.api.trace.Span;
+import io.opentelemetry.api.trace.StatusCode;
+import io.opentelemetry.api.trace.Tracer;
+import io.opentelemetry.context.Scope;
 
 /**
  * Les règles de la location.
@@ -38,7 +43,27 @@ import hai913i.tp3.locations.parc.StationInconnue;
 @Service
 public class ServiceLocations {
 
+    /*
+     * Journalisation (étape A2, grille A1 lignes 5, 8 et 9).
+     *
+     * Seuls les jalons du métier sont journalisés ici, en journal STRUCTURÉ :
+     * un nom d'événement stable et des champs typés (API fluide de SLF4J 2).
+     * La requête HTTP, l'appel au parc et le SQL ne sont pas journalisés :
+     * l'agent OpenTelemetry les décrit déjà dans ses spans.
+     *
+     * Ne sortent JAMAIS : le mot de passe, l'adresse complète, ni la demande
+     * entière (un record dont le toString() contient le mot de passe).
+     */
     private static final Logger log = LoggerFactory.getLogger(ServiceLocations.class);
+
+    /*
+     * Tracer de l'instrumentation MANUELLE (étape B2).
+     * Obtenu par GlobalOpenTelemetry plutôt qu'injecté : le constructeur reste
+     * inchangé, donc ServiceLocationsTest (sans Spring, sans agent) aussi.
+     * Sans agent, ce tracer est un no-op et le service se comporte à l'identique.
+     */
+    private static final Tracer TRACER =
+            GlobalOpenTelemetry.getTracer("hai913i.tp3.locations", "1.0.0");
 
     private final LocationDepot depot;
     private final ParcDistant parc;
@@ -76,27 +101,52 @@ public class ServiceLocations {
      *
      * @throws AbonneRefuse l'abonné n'a pas été reconnu
      */
-
     public Location ouvrir(String codeStation, String courriel, String motDePasse) {
-      try {
-        String domaine = abonnes.verifier(courriel, motDePasse);
-        MouvementDistant mouvement = parc.retirer(codeStation);
-        Location location = depot.ouvrir(mouvement.identifiantVelo(), codeStation,
-                horloge.instant(), domaine);
-        log.atInfo()
-                .setMessage("location.ouverte")
-                .addKeyValue("location.reference", location.reference())
-                .addKeyValue("station.code", codeStation)
-                .addKeyValue("velo.id", location.identifiantVelo())
-                .addKeyValue("abonne.domaine", domaine)
-                .log();
-        return location;
-      } catch (RuntimeException faute) {
-        journaliserRefus(codeStation, faute);
-        throw faute;
-      }
+        /*
+         * TP3 B2 (grille A1, ligne 4) — span EXPLICITE, parce qu'il porte des
+         * attributs du métier. L'agent ne voit que les bords (POST /locations,
+         * l'appel au parc, le SQL) : il ignore qu'une location s'ouvre, et ne
+         * marque jamais en erreur un 401 ou un 409 côté serveur.
+         * courriel et motDePasse ne deviennent JAMAIS des attributs.
+         */
+        Span span = TRACER.spanBuilder("location.ouverture")
+                .setAttribute("station.code", codeStation)
+                .startSpan();
+        try (Scope portee = span.makeCurrent()) {
+            //  Le catch est À L'INTÉRIEUR de la portée : en Java, le catch
+            //  d'un try-with-resources s'exécute APRÈS la fermeture de la
+            //  ressource, et la ligne de journal d'échec sortirait alors sans
+            //  trace_id ni span_id.
+            try {
+                String domaine = abonnes.verifier(courriel, motDePasse);
+                span.addEvent("abonne.verifie");
+                MouvementDistant mouvement = parc.retirer(codeStation);
+                span.addEvent("velo.retire", Attributes.of(
+                        AttributeKey.stringKey("velo.id"), mouvement.identifiantVelo()));
+                Location location = depot.ouvrir(mouvement.identifiantVelo(), codeStation,
+                                                 horloge.instant(), domaine);
+                span.setAttribute("location.reference", location.reference());
+                log.atInfo()
+                   .setMessage("location.ouverte")
+                   .addKeyValue("location.reference", location.reference())
+                   .addKeyValue("station.code", codeStation)
+                   .addKeyValue("velo.id", location.identifiantVelo())
+                   .addKeyValue("abonne.domaine", domaine)
+                   .log();
+                return location;
+            } catch (RuntimeException faute) {
+                Refus refus = Refus.de(faute);
+                span.setStatus(StatusCode.ERROR, refus.motif());
+                span.recordException(faute);
+                span.setAttribute("location.motif_refus", refus.motif());
+                span.setAttribute("location.origine_echec", refus.origine());
+                journaliserRefus(codeStation, faute, refus);
+                throw faute;
+            }
+        } finally {
+            span.end();
+        }
     }
-
 
     /**
      * Clôture une location.
@@ -117,13 +167,13 @@ public class ServiceLocations {
         BigDecimal montant = Tarif.montant(duree);
         Location cloturee = depot.cloturer(reference, codeStation, fin, duree, montant);
         log.atInfo()
-                .setMessage("location.cloturee")
-                .addKeyValue("location.reference", reference)
-                .addKeyValue("station.depart", cloturee.codeDepart())
-                .addKeyValue("station.arrivee", codeStation)
-                .addKeyValue("location.duree_minutes", duree)
-                .addKeyValue("location.montant_eur", montant)
-                .log();
+           .setMessage("location.cloturee")
+           .addKeyValue("location.reference", reference)
+           .addKeyValue("station.depart", cloturee.codeDepart())
+           .addKeyValue("station.arrivee", codeStation)
+           .addKeyValue("location.duree_minutes", duree)
+           .addKeyValue("location.montant_eur", montant)
+           .log();
         return cloturee;
     }
 
@@ -144,42 +194,55 @@ public class ServiceLocations {
     }
 
     /**
-     * Journalise l'échec d'une ouverture : à quelle étape, et à cause de qui.
-     * WARN pour un refus du métier (le service continue) ;
-     * ERROR quand le parc n'a pas répondu, avec l'exception en cause.
+     * Ce que l'on sait d'un échec d'ouverture : son motif, qui en est la
+     * cause, et le niveau de journal qui convient.
+     *
+     * <p>WARN pour un refus du métier : le service continue, la faute devient
+     * une réponse 4xx ou 503 propre.
+     * ERROR quand le parc n'a pas répondu du tout, ou pour l'inattendu.</p>
      */
-    private static void journaliserRefus(String codeStation, RuntimeException faute) {
-      String motif;
-      String origine = "parc";
-      Level niveau = Level.WARN;
-      if (faute instanceof AbonneRefuse) {
-        motif = "abonne_refuse";
-        origine = "locations";
-      } else if (faute instanceof StationInconnue) {
-        motif = "station_inconnue";
-      } else if (faute instanceof MouvementRefuse) {
-        motif = "aucun_velo";
-      } else if (faute instanceof ParcIndisponible && faute.getCause() != null) {
-        motif = "parc_injoignable";
-        niveau = Level.ERROR;
-      } else if (faute instanceof ParcIndisponible) {
-        motif = "parc_indisponible";
-      } else {
-        motif = "inattendu";
-        origine = "locations";
-        niveau = Level.ERROR;
-      }
-      var evenement = log.atLevel(niveau)
-              .setMessage("location.refusee")
-              .addKeyValue("station.code", codeStation)
-              .addKeyValue("location.motif_refus", motif)
-              .addKeyValue("location.origine_echec", origine);
-      if ("parc".equals(origine)) {
-        evenement = evenement.addKeyValue("detail", faute.getMessage());
-      }
-      if (niveau == Level.ERROR) {
-        evenement = evenement.setCause(faute);
-      }
-      evenement.log();
+    private record Refus(String motif, String origine, Level niveau) {
+
+        static Refus de(RuntimeException faute) {
+            if (faute instanceof AbonneRefuse) {
+                return new Refus("abonne_refuse", "locations", Level.WARN);
+            }
+            if (faute instanceof StationInconnue) {
+                return new Refus("station_inconnue", "parc", Level.WARN);
+            }
+            if (faute instanceof MouvementRefuse) {
+                return new Refus("aucun_velo", "parc", Level.WARN);
+            }
+            if (faute instanceof ParcIndisponible && faute.getCause() != null) {
+                return new Refus("parc_injoignable", "parc", Level.ERROR);
+            }
+            if (faute instanceof ParcIndisponible) {
+                return new Refus("parc_indisponible", "parc", Level.WARN);
+            }
+            return new Refus("inattendu", "locations", Level.ERROR);
+        }
+    }
+
+    /**
+     * Journalise l'échec d'une ouverture (grille A1, ligne 5).
+     *
+     * <p>Le détail n'est repris que pour les fautes venant du parc : leurs
+     * messages ne portent que des codes de station. En ERROR, l'exception est
+     * passée en cause, car la pile d'appel est alors utile.</p>
+     */
+    private static void journaliserRefus(String codeStation, RuntimeException faute,
+                                         Refus refus) {
+        var evenement = log.atLevel(refus.niveau())
+           .setMessage("location.refusee")
+           .addKeyValue("station.code", codeStation)
+           .addKeyValue("location.motif_refus", refus.motif())
+           .addKeyValue("location.origine_echec", refus.origine());
+        if ("parc".equals(refus.origine())) {
+            evenement = evenement.addKeyValue("detail", faute.getMessage());
+        }
+        if (refus.niveau() == Level.ERROR) {
+            evenement = evenement.setCause(faute);
+        }
+        evenement.log();
     }
 }
