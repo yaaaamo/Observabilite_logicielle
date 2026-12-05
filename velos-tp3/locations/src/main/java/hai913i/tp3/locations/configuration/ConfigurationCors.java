@@ -26,6 +26,11 @@ public class ConfigurationCors implements WebMvcConfigurer {
         registre.addMapping("/**")
                 .allowedOrigins(origineFrontale)
                 .allowedMethods("GET", "POST")
-                .allowedHeaders("Content-Type");
+                .allowedHeaders("Content-Type",
+                                // TP3 B3 — en-têtes W3C Trace Context. Sans eux, le
+                                // contrôle préalable CORS refuse traceparent : la
+                                // requête part sans contexte, et le navigateur et
+                                // le service produisent DEUX traces indépendantes.
+                                "traceparent", "tracestate");
     }
 }

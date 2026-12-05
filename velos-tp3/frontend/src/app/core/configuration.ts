@@ -14,6 +14,9 @@ export interface ConfigurationApplication {
   /** Origine du service des locations (le seul service que l'on appelle). */
   readonly urlLocations: string;
 
+  /** TP3 B3 — où part la télémétrie du navigateur : le Collector (OTLP/HTTP). */
+  readonly urlCollecteurOtlp: string;
+
   /** Identité de cette application. */
   readonly nomService: string;
 
@@ -27,6 +30,7 @@ export const CONFIGURATION = new InjectionToken<ConfigurationApplication>(
 export function configurationParDefaut(): ConfigurationApplication {
   return {
     urlLocations: 'http://localhost:8080',
+    urlCollecteurOtlp: 'http://localhost:4318/v1/traces',
     nomService: 'velos-frontend',
     versionService: '1.0.0',
   };
