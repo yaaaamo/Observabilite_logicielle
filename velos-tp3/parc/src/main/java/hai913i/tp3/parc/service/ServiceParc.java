@@ -10,6 +10,9 @@ import hai913i.tp3.parc.domaine.EtatVelo;
 import hai913i.tp3.parc.domaine.Station;
 import hai913i.tp3.parc.domaine.Velo;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 /**
  * Les règles du parc.
  *
@@ -19,6 +22,8 @@ import hai913i.tp3.parc.domaine.Velo;
  */
 @Service
 public class ServiceParc {
+
+    private static final Logger log = LoggerFactory.getLogger(ServiceParc.class);
 
     private final ParcDepot depot;
     private final int consolidationMs;
@@ -48,14 +53,22 @@ public class ServiceParc {
      * @throws StationIndisponible la station est hors service
      * @throws MouvementImpossible la station n'a plus aucun vélo disponible
      */
+
     public Velo retirer(String code) {
-        Station station = station(code);
-        if (station.horsService()) {
-            throw new StationIndisponible(code);
-        }
-        Velo velo = depot.premierDisponible(code)
-                .orElseThrow(() -> new MouvementImpossible(
-                        "aucun vélo disponible à la station " + code));
+      Station station = depot.parCode(code).orElse(null);
+      if (station == null) {
+        refusDeRetrait(code, "station_inconnue");
+        throw new StationIntrouvable(code);
+      }
+      if (station.horsService()) {
+        refusDeRetrait(code, "station_hors_service");
+        throw new StationIndisponible(code);
+      }
+      Velo velo = depot.premierDisponible(code).orElse(null);
+      if (velo == null) {
+        refusDeRetrait(code, "aucun_velo");
+        throw new MouvementImpossible("aucun vélo disponible à la station " + code);
+      }
         depot.retirer(velo.identifiant());
         return new Velo(velo.identifiant(), null, EtatVelo.EN_COURSE);
     }
@@ -113,5 +126,14 @@ public class ServiceParc {
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         }
+    }
+
+    /** WARN : le parc refuse, mais le traitement continue (réponse 4xx/503). */
+    private static void refusDeRetrait(String code, String motif) {
+      log.atWarn()
+              .setMessage("parc.retrait_refuse")
+              .addKeyValue("station.code", code)
+              .addKeyValue("motif", motif)
+              .log();
     }
 }

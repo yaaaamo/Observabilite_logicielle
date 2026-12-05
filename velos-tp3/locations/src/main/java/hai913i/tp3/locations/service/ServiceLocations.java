@@ -14,6 +14,14 @@ import hai913i.tp3.locations.parc.MouvementDistant;
 import hai913i.tp3.locations.parc.ParcDistant;
 import hai913i.tp3.locations.parc.StationDistante;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.slf4j.event.Level;
+
+import hai913i.tp3.locations.parc.MouvementRefuse;
+import hai913i.tp3.locations.parc.ParcIndisponible;
+import hai913i.tp3.locations.parc.StationInconnue;
+
 /**
  * Les règles de la location.
  *
@@ -29,6 +37,8 @@ import hai913i.tp3.locations.parc.StationDistante;
  */
 @Service
 public class ServiceLocations {
+
+    private static final Logger log = LoggerFactory.getLogger(ServiceLocations.class);
 
     private final LocationDepot depot;
     private final ParcDistant parc;
@@ -66,12 +76,27 @@ public class ServiceLocations {
      *
      * @throws AbonneRefuse l'abonné n'a pas été reconnu
      */
+
     public Location ouvrir(String codeStation, String courriel, String motDePasse) {
+      try {
         String domaine = abonnes.verifier(courriel, motDePasse);
         MouvementDistant mouvement = parc.retirer(codeStation);
-        return depot.ouvrir(mouvement.identifiantVelo(), codeStation,
-                            horloge.instant(), domaine);
+        Location location = depot.ouvrir(mouvement.identifiantVelo(), codeStation,
+                horloge.instant(), domaine);
+        log.atInfo()
+                .setMessage("location.ouverte")
+                .addKeyValue("location.reference", location.reference())
+                .addKeyValue("station.code", codeStation)
+                .addKeyValue("velo.id", location.identifiantVelo())
+                .addKeyValue("abonne.domaine", domaine)
+                .log();
+        return location;
+      } catch (RuntimeException faute) {
+        journaliserRefus(codeStation, faute);
+        throw faute;
+      }
     }
+
 
     /**
      * Clôture une location.
@@ -90,7 +115,16 @@ public class ServiceLocations {
         Instant fin = horloge.instant();
         int duree = Tarif.dureeMinutes(location.debut(), fin);
         BigDecimal montant = Tarif.montant(duree);
-        return depot.cloturer(reference, codeStation, fin, duree, montant);
+        Location cloturee = depot.cloturer(reference, codeStation, fin, duree, montant);
+        log.atInfo()
+                .setMessage("location.cloturee")
+                .addKeyValue("location.reference", reference)
+                .addKeyValue("station.depart", cloturee.codeDepart())
+                .addKeyValue("station.arrivee", codeStation)
+                .addKeyValue("location.duree_minutes", duree)
+                .addKeyValue("location.montant_eur", montant)
+                .log();
+        return cloturee;
     }
 
     /**
@@ -107,5 +141,45 @@ public class ServiceLocations {
         int indice = parc.indiceRotation(location.codeDepart());
         int locationsDepuis = depot.comptePourDepart(location.codeDepart());
         return new Rapport(reference, location.codeDepart(), indice, locationsDepuis);
+    }
+
+    /**
+     * Journalise l'échec d'une ouverture : à quelle étape, et à cause de qui.
+     * WARN pour un refus du métier (le service continue) ;
+     * ERROR quand le parc n'a pas répondu, avec l'exception en cause.
+     */
+    private static void journaliserRefus(String codeStation, RuntimeException faute) {
+      String motif;
+      String origine = "parc";
+      Level niveau = Level.WARN;
+      if (faute instanceof AbonneRefuse) {
+        motif = "abonne_refuse";
+        origine = "locations";
+      } else if (faute instanceof StationInconnue) {
+        motif = "station_inconnue";
+      } else if (faute instanceof MouvementRefuse) {
+        motif = "aucun_velo";
+      } else if (faute instanceof ParcIndisponible && faute.getCause() != null) {
+        motif = "parc_injoignable";
+        niveau = Level.ERROR;
+      } else if (faute instanceof ParcIndisponible) {
+        motif = "parc_indisponible";
+      } else {
+        motif = "inattendu";
+        origine = "locations";
+        niveau = Level.ERROR;
+      }
+      var evenement = log.atLevel(niveau)
+              .setMessage("location.refusee")
+              .addKeyValue("station.code", codeStation)
+              .addKeyValue("location.motif_refus", motif)
+              .addKeyValue("location.origine_echec", origine);
+      if ("parc".equals(origine)) {
+        evenement = evenement.addKeyValue("detail", faute.getMessage());
+      }
+      if (niveau == Level.ERROR) {
+        evenement = evenement.setCause(faute);
+      }
+      evenement.log();
     }
 }

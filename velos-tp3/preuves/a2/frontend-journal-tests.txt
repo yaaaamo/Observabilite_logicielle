@@ -1,0 +1,54 @@
+
+> frontend@1.0.0 test
+> ng test --watch=false
+
+❯ Building...
+✔ Building...
+Initial chunk files         | Names                    |  Raw size
+spec-app-parc-parc-store.js | spec-app-parc-parc-store |  12.11 kB | 
+chunk-RSTWSNOR.js           | -                        |   4.75 kB | 
+spec-app-parc-parc-api.js   | spec-app-parc-parc-api   |   3.64 kB | 
+chunk-VHIKDSF7.js           | -                        |   1.65 kB | 
+init-testbed.js             | init-testbed             |   1.21 kB | 
+styles.css                  | styles                   |   1.07 kB | 
+vitest-mock-patch.js        | vitest-mock-patch        | 974 bytes | 
+
+                            | Initial total            |  25.40 kB
+
+Application bundle generation complete. [1.048 seconds] - 2026-12-05T21:22:46.820Z
+
+
+[1m[30m[46m RUN [49m[39m[22m [36mv4.1.11 [39m[90m/Users/yagmuraydemir/Documents/GitHub/Observabilite_logicielle/velos-tp3/frontend[39m
+
+[90mstdout[2m | src/app/parc/parc-store.spec.ts[2m > [22m[2mParcStore[2m > [22m[2mcharge les stations et les locations, et compte les louables
+[22m[39m{"horodatage":"2026-12-05T21:22:47.829Z","niveau":"INFO","evenement":"geste.reussi","geste":"geste.rafraichir"}
+
+[90mstdout[2m | src/app/parc/parc-store.spec.ts[2m > [22m[2mParcStore[2m > [22m[2mne retient comme en cours que les locations non cloturees
+[22m[39m{"horodatage":"2026-12-05T21:22:47.831Z","niveau":"INFO","evenement":"geste.reussi","geste":"geste.rafraichir"}
+
+[90mstdout[2m | src/app/parc/parc-store.spec.ts[2m > [22m[2mParcStore[2m > [22m[2mannonce la reference et le velo apres une location
+[22m[39m{"horodatage":"2026-12-05T21:22:47.832Z","niveau":"INFO","evenement":"geste.reussi","geste":"geste.louer","station.code":"ST-COMEDIE"}
+
+[90mstdout[2m | src/app/parc/parc-store.spec.ts[2m > [22m[2mParcStore[2m > [22m[2mannonce la duree et le montant apres une restitution
+[22m[39m{"horodatage":"2026-12-05T21:22:47.834Z","niveau":"INFO","evenement":"geste.reussi","geste":"geste.rendre","location.reference":"L-0001","station.code":"ST-ARCEAUX"}
+
+[90mstdout[2m | src/app/parc/parc-store.spec.ts[2m > [22m[2mParcStore[2m > [22m[2mpublie le rapport recu
+[22m[39m{"horodatage":"2026-12-05T21:22:47.835Z","niveau":"INFO","evenement":"geste.reussi","geste":"geste.voir_rapport","location.reference":"L-0001"}
+
+[90mstderr[2m | src/app/parc/parc-store.spec.ts[2m > [22m[2mParcStore[2m > [22m[2mtraduit un refus du service en echec lisible
+[22m[39m{"horodatage":"2026-12-05T21:22:47.836Z","niveau":"WARN","evenement":"geste.echoue","geste":"geste.louer","station.code":"ST-PEYROU","categorie":"refus-du-service","statut":503,"detail":"station hors service : ST-PEYROU"}
+
+[90mstderr[2m | src/app/parc/parc-store.spec.ts[2m > [22m[2mParcStore[2m > [22m[2mdistingue un service injoignable d un refus
+[22m[39m{"horodatage":"2026-12-05T21:22:47.837Z","niveau":"ERROR","evenement":"geste.echoue","geste":"geste.rafraichir","categorie":"injoignable","detail":"service des locations injoignable — vérifiez qu'il écoute sur le port 8080"}
+
+ [32m✓[39m [30m[43m frontend [49m[39m src/app/parc/parc-api.spec.ts [2m([22m[2m6 tests[22m[2m)[22m[32m 20[2mms[22m[39m
+[90mstderr[2m | src/app/parc/parc-store.spec.ts[2m > [22m[2mParcStore[2m > [22m[2mrend toujours la main, meme en echec
+[22m[39m{"horodatage":"2026-12-05T21:22:47.838Z","niveau":"ERROR","evenement":"geste.echoue","geste":"geste.voir_rapport","location.reference":"L-0001","categorie":"refus-du-service","statut":500,"detail":"le service a répondu 500"}
+
+ [32m✓[39m [30m[43m frontend [49m[39m src/app/parc/parc-store.spec.ts [2m([22m[2m9 tests[22m[2m)[22m[32m 22[2mms[22m[39m
+
+[2m Test Files [22m [1m[32m2 passed[39m[22m[90m (2)[39m
+[2m      Tests [22m [1m[32m15 passed[39m[22m[90m (15)[39m
+[2m   Start at [22m 22:22:46
+[2m   Duration [22m 862ms[2m (transform 90ms, setup 302ms, import 78ms, tests 41ms, environment 1.12s)[22m
+
