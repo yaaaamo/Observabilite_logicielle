@@ -1,0 +1,8 @@
+# Sortie des deux services pendant l'exécution des 7 scénarios (sans agent)
+# Aucune ligne de journal applicative : seule la ligne de démarrage.
+
+$ node scripts/demarrer.mjs parc
+demarrage du service « parc » sur le port 8081 — Ctrl-C pour arreter
+
+$ node scripts/demarrer.mjs locations
+demarrage du service « locations » sur le port 8080 — Ctrl-C pour arreter
