@@ -1,287 +1,281 @@
+# Vélos en libre-service — rendu observable (HAI913I · TP 3)
+
+Yagmur AYDEMIR — Master 2 Informatique, Génie Logiciel — Université de Montpellier
+
+Ce dépôt contient l'application du TP 3, **rendue observable** : journaux
+structurés, traces distribuées du navigateur jusqu'à la requête SQL, et
+corrélation entre les deux. Ce README suffit pour reconstruire, lancer et
+vérifier l'ensemble depuis une copie fraîche.
+
+**Toutes les commandes se lancent depuis `velos-tp3/`** (le dossier `source/`
+dans l'archive de rendu), sauf mention contraire.
+
 ---
-title: "HAI913I — TP 2 « Compréhension et architectures » — README"
-author: "Yagmur AYDEMIR — Master 2 Informatique, parcours GL"
-date: "Année universitaire 2026–2027"
-lang: fr
+
+## 1. Projet
+
+### Les composants
+
+| Processus | Port | Rôle |
+|-----------|------|------|
+| `frontend` | 4200 | interface web Angular ; ne parle qu'au service des locations |
+| `locations` | 8080 | locations, abonnement, facturation ; seul point d'entrée du navigateur |
+| `parc` | 8081 | stations et vélos ; appelé uniquement par `locations` |
+| Collector OpenTelemetry | 4317 (gRPC), 4318 (HTTP) | reçoit toute la télémétrie (Docker) |
+| Jaeger | 16686 | stocke et affiche les traces (Docker) |
+
+```
+navigateur ──► locations ──► parc ──► H2          (requêtes HTTP)
+    │              │           │
+    └──── OTLP ────┴─── OTLP ──┴──► Collector ──► Jaeger      (télémétrie)
+         (4318)        (4317)
+```
+
+Chaque service a sa base H2 en mémoire, recréée à chaque démarrage. Les
+journaux des deux services sont écrits dans `velos-tp3/journaux/`.
+
+### Ce qui a été modifié
+
+| Où | Quoi |
+|----|------|
+| `observabilite/` | `docker-compose.yml` (Collector 0.162.0, Jaeger 2.22.0, versions épinglées) et `otel-collector-config.yaml` |
+| `parc/` et `locations/` — `pom.xml` | BOM OpenTelemetry 1.66.0, `opentelemetry-api`, `opentelemetry-instrumentation-annotations` 2.32.0 (pour l'instrumentation manuelle seulement) |
+| `*/application.properties` | journal de l'application en INFO ; console avec `trace_id`/`span_id` ; fichier `journaux/<service>.log` en JSON (format ECS) |
+| `parc/…/service/ServiceParc.java` | span par annotation `parc.consolidation_indice` (Q1) ; journal WARN `parc.retrait_refuse` |
+| `locations/…/service/ServiceLocations.java` | span explicite `location.ouverture` (attributs, événements, statut ERROR) ; journaux `location.ouverte`, `location.cloturee`, `location.refusee` |
+| `locations/…/configuration/ConfigurationCors.java` | en-têtes `traceparent` et `tracestate` autorisés (propagation depuis le navigateur) |
+| `frontend/src/app/core/observability/` | `telemetry-bootstrap.ts` (le seul fichier qui configure le SDK navigateur, expérimental), `observability.ts` (un span par geste), `journal-navigateur.ts` (journal JSON portant `trace_id`) |
+| `frontend/src/app/parc/` | `parc-store.ts` (gestes instrumentés), `parc-page.*` (TraceId du dernier geste affiché) |
+| `scenarios/scenarios-c1.mjs` | trois scénarios ajoutés (§ 5) |
+
+Aucun comportement fonctionnel n'a changé : les 21 contrôles et les 39 tests
+passent, avec et sans instrumentation.
+
+### Limites connues
+
+- La **restitution** n'a ni span métier ni journal de refus : un échec de
+  restitution (409) se diagnostique par déduction seulement (scénario 9).
+- Les traces sont stockées **en mémoire** par Jaeger : elles disparaissent à
+  son redémarrage.
+- L'agent ajoute à chaque span des attributs de ressource comme `host.name`
+  et `process.command_args` (nom de la machine, chemin du dossier
+  personnel). Ils sont conservés en développement local ; voir § 9 pour les
+  retirer.
+- L'instrumentation du navigateur est **expérimentale** : paquets épinglés,
+  configuration isolée dans un seul fichier.
+
 ---
 
-Ce document suffit pour **reconstruire, exécuter et vérifier** l'outil à partir d'une copie fraîche des sources.
+## 2. Environnement
 
-- Dépôt du TP 2 : <https://github.com/yaaaamo/Comprehension-Architectures>
-- Dépôt du TP 1 (extracteur utilisé) : <https://github.com/yaaaamo/static-analysis-jdt>
-- Vidéo de démonstration : <https://youtu.be/DpeFmeoScRg>
+Testé sur :
 
-# 1. Projet
+| Outil | Version |
+|-------|---------|
+| Système | macOS 14.6.1 (23G93), Apple Silicon (aarch64) |
+| JDK | OpenJDK 17.0.16 (Microsoft build 17.0.16+8-LTS) |
+| Maven | 3.9.12 |
+| Node · npm | 20.20.2 · 10.8.2 |
+| Docker · Docker Compose | 29.9.3 · v5.7.0 |
+| IDE | IntelliJ IDEA 2025.2.3 Ultimate (build IU-252.26830.84) |
+| Spring Boot | 4.1.1 |
+| Angular | 21.2 |
+| Agent Java OpenTelemetry | 2.32.0 |
+| OpenTelemetry Collector | 0.162.0 (`otel/opentelemetry-collector`) |
+| Jaeger | 2.22.0 (`jaegertracing/jaeger`) |
+| API OpenTelemetry Java | 1.66.0 · annotations 2.32.0 |
+| Bibliothèques navigateur | `@opentelemetry/api` 1.9.1, `browser-instrumentation` 0.8.1, `exporter-trace-otlp-http` 0.223.0, `instrumentation` 0.223.0, `resources` 2.12.0, `sdk-trace-base` 2.12.0, `sdk-trace-web` 2.12.0, `semantic-conventions` 1.43.0 |
 
-## 1.1. Ce que fait l'outil
+Minimum : Java 17, Node `^20.19.0 || ^22.12.0 || ^24.0.0`, Docker en marche.
 
-À partir des faits d'un projet Java (classes, méthodes, graphe d'appel), l'outil :
+---
 
-| Étape | Traitement |
-|---|---|
-| A0 | charge les faits et affiche les compteurs (classes, méthodes, arcs) |
-| A1 | calcule le couplage $C(A,B) = r(A,B) / \lvert E_{\text{inter}} \rvert$ entre classes |
-| A2 | construit le graphe de couplage pondéré et l'exporte (CSV relisible + DOT) |
-| B1 | regroupe les classes par clustering hiérarchique ascendant, lien moyen, départage déterministe |
-| B2 | représente le dendrogramme et l'exporte (arbre indenté, liste des fusions, DOT) |
-| B3 | coupe l'arbre selon le seuil `CP`, vérifie la contrainte $M/2$ et signale sa violation |
-
-## 1.2. Chemin d'entrée retenu : chemin 1
-
-Les faits sont produits par **notre extracteur du TP 1** (Eclipse JDT), exécuté sur les **sources Java** du projet
-analysé. Le TP 1 est utilisé comme bibliothèque Maven (`fr.umontpellier.hai913i:hai913i-tp1-analyzer:0.1.0`) ;
-aucun code du TP 1 n'est recopié.
-
-Le chargeur du **format canonique** (trois CSV) fourni avec le squelette est conservé derrière la même
-interface : il sert à la validation croisée et permet d'exécuter l'outil sur tout jeu de faits à ce format.
-
-Un seul point d'entrée (`Main`) ; la source est choisie d'après le dossier passé en argument :
-
-| Le dossier contient… | Source utilisée | Affichage |
-|---|---|---|
-| un fichier `*-classes.csv` | `Facts.load` (format canonique) | `jeu de données canonique (CSV)` |
-| des sources `.java` | `Tp1FactsAdapter` (chemin 1) | `extracteur du TP 1 (JDT)` |
-
-## 1.3. Structure et architecture
-
-Les deux dépôts sont placés **côte à côte** dans un même dossier (c'est aussi la structure de `source/` dans
-l'archive) :
-
-```text
-<racine>/
-|-- static-analysis-jdt/                        TP 1 (dépendance, non modifié)
-|   `-- static-analysis/
-|       |-- starter/                            projet Maven du TP 1 (hai913i-tp1-analyzer)
-|       `-- resources/validation/               sources Java du projet de validation
-`-- Comprehension-Architectures/                TP 2
-    |-- diagrammes/                             sources DOT et images des diagrammes du rapport
-    |-- resources/                              faits canoniques (CSV)
-    |-- sorties/                                exports produits par l'outil
-    `-- starter/                                projet Maven du TP 2 (hai913i-tp2)
-        |-- pom.xml
-        `-- src/
-            |-- main/java/hai913i/tp2/
-            |   |-- Main.java                   point d'entrée unique, choix de la source
-            |   |-- Facts.java                  interface d'entrée : classes, propriétaires, arcs
-            |   |-- input/Tp1FactsAdapter       chemin 1 : seule classe qui connaît le TP 1
-            |   |-- coupling/CouplingMatrix     A1
-            |   |-- graph/WeightedGraph         A2
-            |   |-- clustering/                 B1, B2 : Similarity, Cluster, Merge,
-            |   |                               AgglomerativeClustering
-            |   |-- cut/                        B3 : ModuleCutter, ClassModule, CutResult
-            |   `-- output/                     GraphExporter, DendrogramExporter
-            `-- test/
-                |-- java/hai913i/tp2/...        tests JUnit (points de contrôle + invariants)
-                `-- resources/facts-mini-*.csv  micro jeu de données (3 classes)
-```
-
-Chaîne de traitement : `Facts` → `CouplingMatrix` → `WeightedGraph` → `AgglomerativeClustering` (arbre de
-`Cluster`) → `ModuleCutter`. Chaque étape ne reçoit que la sortie de la précédente ; le regroupement ne connaît
-que des noms de classes et une fonction de similarité.
-
-## 1.4. Entrées attendues
-
-- **Chemin 1** : un dossier de projet Java. La racine des sources est détectée comme dans le TP 1
-  (par exemple `validation/src`). Le code analysé est en Java 17.
-- **Format canonique** : un dossier contenant exactement un jeu `<préfixe>-classes.csv`, `<préfixe>-methods.csv`,
-  `<préfixe>-calls.csv` (séparateur `;`, en-tête, UTF-8). Format décrit dans `resources/README.txt`.
-
-## 1.5. Sorties produites
-
-À l'écran : les compteurs A0, le couplage (A1), le graphe (A2), la suite des fusions (B1), l'arbre (B2) et les
-modules (B3). Dans le dossier `--out` (par défaut `sorties`) :
-
-| Fichier | Contenu | Étape |
-|---|---|---|
-| `graphe.csv` | nœuds et arêtes pondérées, relisible par l'outil (`GraphExporter.readCsv`) | A2 |
-| `graphe.dot` | graphe de couplage pour Graphviz | A2 |
-| `dendrogramme.txt` | arbre indenté : identifiant, n° de fusion, similarité, membres | B2 |
-| `fusions.csv` | une ligne par fusion : étape, similarité, groupes A et B | B2 |
-| `dendrogramme.dot` | dendrogramme pour Graphviz (ordonnée = ordre des fusions) | B2 |
-| `modules-cp<CP>.txt` | modules, taille, $C(G)$, verdict sur $M/2$ | B3 |
-
-**Codes de sortie** : `0` exécution terminée (y compris quand $M/2$ est violée : la violation est signalée, pas
-traitée comme une erreur) ; `1` arguments invalides ; `2` faits illisibles ou exports impossibles à écrire.
-
-## 1.6. Dépendances
-
-| Dépendance | Version | Portée |
-|---|---|---|
-| `hai913i-tp1-analyzer` (notre TP 1) | 0.1.0 | compilation et exécution |
-| Eclipse JDT Core (via le TP 1) | 3.46.0 | compilation et exécution |
-| JUnit Jupiter | 5.14.4 | tests |
-| `maven-shade-plugin` | 3.6.1 | JAR exécutable autonome |
-
-## 1.7. Limites connues
-
-- Une seule relation est comptée : **l'appel de méthode**. Héritage, types d'attributs, de paramètres et de
-  retour, instanciations et exceptions sont ignorés (§ 5.1 du sujet). D'où les classes isolées `Dvd` et
-  `LoanException`.
-- Héritées du TP 1 : les appels situés dans un initialiseur de champ sont ignorés ; les appels d'une classe
-  anonyme sont rattachés à la méthode englobante ; les appels vers le JDK ou des bibliothèques ne créent pas
-  d'arc.
-- Une classe imbriquée est une classe à part entière (`library.service.LoanService.Loan`).
-- L'outil produit des **modules**, pas des composants : aucune interface fournie ou requise n'est calculée.
-- Une coupe qui viole $M/2$ est **rejetée et signalée**, jamais « réparée ».
-- Les tests du chemin 1 supposent la structure côte à côte du § 1.3.
-
-# 2. Environnement
-
-| Élément | Version |
-|---|---|
-| JDK | Microsoft Build of OpenJDK **17.0.16** (arm64) — minimum requis : 17 |
-| Maven | Apache Maven **3.9.12** |
-| Bibliothèques | voir § 1.6 (Eclipse JDT Core 3.46.0, JUnit Jupiter 5.14.4) |
-| Graphviz | **16.1.0** (20260904.0139) |
-| Système | macOS Sonoma 14.6.1 (Apple Silicon, arm64) |
-| IDE | IntelliJ IDEA (runtime JetBrains 21.0.8+9-b1038.72, aarch64), SDK du projet : JDK 17.0.16 ; Terminal (zsh) |
-| Encodage | UTF-8 partout (sources, données, sortie console) |
-
-Le JDK utilisé par le terminal **et** par Maven doit être le 17. Sous macOS :
+## 3. Construction (copie fraîche)
 
 ```bash
-export JAVA_HOME=$(/usr/libexec/java_home -v 17)
-export PATH="$JAVA_HOME/bin:$PATH"
-java -version     # openjdk version "17.0.16"
-mvn -v            # Java version: 17.0.16
+cd velos-tp3
+mvn -f parc/pom.xml clean package          # 9 tests
+mvn -f locations/pom.xml clean package     # 15 tests
+cd frontend && npm ci && cd ..
+node resources/telecharger-agent.mjs       # opentelemetry-javaagent.jar (non versionné)
 ```
 
-# 3. Construction
+`npm ci` (et non `npm install`) reconstruit exactement l'arbre de
+`package-lock.json`.
 
-Depuis une copie fraîche, **dans cet ordre** : le TP 1 d'abord (installé dans le dépôt Maven local), puis le TP 2.
+---
+
+## 4. Démarrage
+
+L'ordre compte : l'infrastructure d'abord, puis le parc, puis les locations
+(qui appellent le parc), puis le frontal.
 
 ```bash
-# 0. Récupérer les deux dépôts côte à côte
-#    (ou décompresser source/ de l'archive : même structure)
-mkdir AYDEMIR_Yagmur_HAI913I_TP2 && cd AYDEMIR_Yagmur_HAI913I_TP2
-git clone https://github.com/yaaaamo/static-analysis-jdt.git
-git clone https://github.com/yaaaamo/Comprehension-Architectures.git
+# 0. infrastructure d'observabilité (Docker Desktop lancé)
+docker compose -f observabilite/docker-compose.yml up -d
 
-# 1. Installer le TP 1 dans ~/.m2 (à refaire après toute modification du TP 1)
-cd static-analysis-jdt/static-analysis/starter
-mvn clean install -DskipTests
+# terminal 1 — le parc, avec l'agent
+node scripts/demarrer.mjs parc -javaagent:opentelemetry-javaagent.jar -Dotel.service.name=parc -Dotel.metrics.exporter=none -Dotel.logs.exporter=none
 
-# 2. Construire le TP 2 : compile, exécute les tests, produit le JAR
-cd ../../../Comprehension-Architectures/starter
-mvn clean package
+# terminal 2 — les locations, avec l'agent
+node scripts/demarrer.mjs locations -javaagent:opentelemetry-javaagent.jar -Dotel.service.name=locations -Dotel.metrics.exporter=none -Dotel.logs.exporter=none
+
+# terminal 3 — l'interface web
+cd frontend && npm start
 ```
 
-Résultat attendu : `BUILD SUCCESS` et `target/hai913i-tp2.jar`. Pour lancer seulement les tests :
-`mvn clean test` (attention : cette commande ne produit pas le JAR).
+- Interface : http://localhost:4200 — Jaeger : http://localhost:16686
+- Le démarrage est correct quand chaque service affiche
+  `opentelemetry-javaagent - version: 2.32.0`.
+- `-Dotel.metrics.exporter=none -Dotel.logs.exporter=none` : le Collector n'a
+  qu'un pipeline de traces ; les journaux restent dans des fichiers.
+- Arrêt : `Ctrl-C` dans chaque terminal, puis
+  `docker compose -f observabilite/docker-compose.yml down`.
 
-# 4. Exécution
+---
 
-Toutes les commandes se lancent depuis `Comprehension-Architectures/starter`.
-
-```text
-java -jar target/hai913i-tp2.jar <dossier> [--cp <valeur>] [--out <dossier>] [--prefix <préfixe>]
-```
-
-| Argument | Rôle | Défaut |
-|---|---|---|
-| `<dossier>` | sources Java (chemin 1) ou dossier de faits CSV | obligatoire |
-| `--cp <valeur>` | seuil de couplage interne moyen pour la coupe (B3), $\geq 0$ | `0.025` |
-| `--out <dossier>` | dossier des exports | `sorties` |
-| `--prefix <préfixe>` | impose le préfixe d'un jeu CSV (si le dossier en contient plusieurs) | déduit |
-
-**Valeur de CP retenue : `0.025`.** C'est la coupe la plus fine qui respecte $M/2$ sur le projet de
-validation : 7 modules pour un plafond de 7 ; dès `0.030`, la contrainte est violée.
-
-## Exemples complets
+## 5. Scénarios
 
 ```bash
-V=../../static-analysis-jdt/static-analysis/resources/validation
-
-# Chemin 1 (retenu) : nos faits du TP 1, CP retenu
-java -jar target/hai913i-tp2.jar $V --out ../sorties --cp 0.025
-
-# Deux autres valeurs de CP : trop grossière, puis violation de M/2
-java -jar target/hai913i-tp2.jar $V --out ../sorties --cp 0.015
-java -jar target/hai913i-tp2.jar $V --out ../sorties --cp 0.045
-
-# Même chaîne depuis le jeu de faits canonique (CSV)
-java -jar target/hai913i-tp2.jar ../resources --out ../sorties/csv --cp 0.025
-
-# Images Graphviz
-dot -Tpng ../sorties/graphe.dot        -o ../sorties/graphe.png
-dot -Tpng ../sorties/dendrogramme.dot  -o ../sorties/dendrogramme.png
+node resources/scenarios.mjs                       # les 7 scénarios fournis
+node scenarios/scenarios-c1.mjs                    # scénarios ajoutés 8 et 9
+node scenarios/scenarios-c1.mjs --parc-arrete      # scénario ajouté 10 (arrêter le parc avant)
 ```
 
-Extrait de la sortie (chemin 1, `--cp 0.025`) :
+| # | Scénario ajouté | But d'observation |
+|---|-----------------|-------------------|
+| 8 | rapport demandé deux fois de suite | Q1 : séparer le coût fixe (`parc.consolidation_indice` ≈ 500 ms) de l'échauffement du premier appel |
+| 9 | double restitution | Q2 : un échec né dans `locations` (409), sans appel au parc |
+| 10 | ouverture avec le parc arrêté | Q2 : « l'autre service ne répond pas » (ERROR, `parc_injoignable`) ≠ « il répond non » (WARN) |
 
-```text
-Source des faits    : extracteur du TP 1 (JDT)
-Classes             : 15
-Méthodes            : 59
-Arcs du graphe      : 44
-...
-== B3 : modules pour CP = 0.0250 ==
-Module 1 : 2 classe(s), C(G) = 0.0541  {Statistics, TextUtils}
-Module 2 : 1 classe(s), C(G) = sans objet  {Loanable}
-Module 3 : 1 classe(s), C(G) = sans objet  {Category}
-Module 4 : 2 classe(s), C(G) = 0.0270  {Member, ConsoleNotifier}
-Module 5 : 7 classe(s), C(G) = 0.0335  {LibraryApp, Book, Item, Catalog, LoanService, Loan, Notifier}
-Module 6 : 1 classe(s), C(G) = sans objet  {Dvd}
-Module 7 : 1 classe(s), C(G) = sans objet  {LoanException}
-Modules : 7   plafond M/2 = 7
-Contrainte M/2 : respectée
-```
+`scenarios-c1.mjs` envoie lui-même un en-tête `traceparent` : il **imprime le
+TraceId** de chaque requête et la commande qui relit la trace.
 
-# 5. Validation
+Pour le scénario 8, démarrer les services juste avant (sans autre appel),
+sinon le premier appel n'est plus « à froid ».
 
-**Jeux de données.** Le projet de validation du TP 1 (`static-analysis/resources/validation`, 15 classes) par
-le chemin 1 ; le jeu canonique `resources/facts-validation-*.csv` ; le micro jeu
-`src/test/resources/facts-mini-*.csv` (3 classes, valeurs calculées à la main dans l'annexe 1, § 2.1).
+---
 
-**Points de contrôle du sujet, tous atteints :**
+## 6. Observabilité
 
-| Point | Attendu |
-|---|---|
-| A0 | 15 classes, 59 méthodes, 44 arcs (chemin 1 et CSV) ; 3 / 5 / 4 sur le micro jeu |
-| A1 | 7 arcs internes écartés ; $\lvert E_{\text{inter}} \rvert = 37$ ; 19 couples non nuls ; maximum Item–LoanService $= 4/37 = 0{,}1081$ ; somme des couplages $= 1$ |
-| A2 | 15 nœuds, 19 arêtes ; isolées : Dvd, LoanException ; l'export se recharge à l'identique |
-| B1 | 14 fusions, similarités non croissantes ; fusions 1–3 : {Item}+{LoanService} à 0,1081, {LibraryApp}+{Catalog} à 0,0811, {Item, LoanService}+{LibraryApp, Catalog} à 0,0608 ; deux dernières à 0 |
-| B2 | 15 feuilles, 14 nœuds internes ; racine = les 15 classes, chacune une fois |
-| B3 | `CP = 0.015` : 4 modules ; `0.025` : 7 modules (respectée) ; `0.045` : 10 modules (violée, coupe rejetée) |
+### Où sont les journaux
 
-**Tests automatisés** (`mvn clean test`) :
+| Source | Où | Format |
+|--------|----|--------|
+| `locations`, `parc` | console | lisible, avec `{trace_id=… span_id=…}` |
+| `locations`, `parc` | `velos-tp3/journaux/locations.log`, `parc.log` | JSON (ECS), une ligne par événement |
+| navigateur | console des outils de développement (F12) | JSON, avec `trace_id` |
 
-| Classe de test | Ce qu'elle vérifie |
-|---|---|
-| `FactsTest` | chargeur canonique sur le micro jeu (3 / 5 / 4) |
-| `Tp1FactsAdapterTest` | A0 par le chemin 1 ; mêmes classes et mêmes arcs que le jeu canonique |
-| `CouplingMatrixTest` | A1 ; symétrie, diagonale nulle, bornes, somme $= 1$ |
-| `WeightedGraphTest` | A2 ; top 5, isolées, rechargement de l'export |
-| `AgglomerativeClusteringTest` | B1 ; micro jeu, 3 premières fusions, monotonie, partition, déterminisme, formule incrémentale |
-| `DendrogramTest` | B2 ; feuilles / nœuds, union disjointe des fils, racine |
-| `ModuleCutterTest` | B3 ; les trois valeurs de CP, $C(G)=0{,}0335$, partition, branches, $C(G) > CP$ |
+Événements du métier : `location.ouverte`, `location.cloturee` (INFO),
+`location.refusee` (WARN, ou ERROR si le parc est injoignable),
+`parc.retrait_refuse` (WARN), `geste.reussi` / `geste.echoue` (navigateur).
 
-**Vérifications manuelles :**
+### Retrouver une trace
+
+- depuis l'interface : la page affiche « trace du dernier geste : <TraceId> » ;
+- depuis un journal : le champ `trace_id` de la ligne ;
+- depuis les scénarios ajoutés : le TraceId imprimé ;
+- puis Jaeger → *Lookup by Trace ID*, ou en ligne de commande :
 
 ```bash
-# Déterminisme : deux exécutions identiques octet par octet
-java -jar target/hai913i-tp2.jar $V --out ../sorties > ../sorties/run1.txt
-java -jar target/hai913i-tp2.jar $V --out ../sorties > ../sorties/run2.txt
-cmp ../sorties/run1.txt ../sorties/run2.txt && echo IDENTIQUES
-
-# Validation croisée : chemin 1 et jeu canonique donnent les mêmes exports
-cmp ../sorties/graphe.csv       ../sorties/csv/graphe.csv       && echo graphe IDENTIQUE
-cmp ../sorties/fusions.csv      ../sorties/csv/fusions.csv      && echo fusions IDENTIQUES
-cmp ../sorties/dendrogramme.txt ../sorties/csv/dendrogramme.txt && echo arbre IDENTIQUE
+node examples/lire-trace.mjs --trace <TraceId>
+node examples/lire-trace.mjs --service locations --toutes
 ```
 
-# 6. Dépannage
+### Rejouer la corrélation journal ↔ trace
+
+```bash
+node examples/relier-journal-trace.mjs --journal journaux/locations.log --trace <TraceId>
+grep <SpanId> journaux/locations.log
+```
+
+Côté Java, une ligne écrite pendant `location.ouverture` porte le même
+`trace_id` **et** le même `span_id` que ce span.
+
+### Rejouer les deux diagnostics
+
+- **Q1 (lenteur)** : redémarrer les services, lancer
+  `node scenarios/scenarios-c1.mjs`, puis `lire-trace` sur les deux TraceId
+  du rapport : `parc.consolidation_indice` ≈ 507–510 ms aux deux appels.
+- **Q2 (échec)** : arrêter le parc, lancer
+  `node scenarios/scenarios-c1.mjs --parc-arrete`, puis `lire-trace` et
+  `relier-journal-trace` sur le TraceId imprimé ; comparer avec le scénario 4
+  de `resources/scenarios.mjs` (même 503, mais WARN `parc_indisponible`).
+
+Le raisonnement complet et les valeurs mesurées sont dans le compte-rendu.
+
+---
+
+## 7. Validation
+
+```bash
+# tests (sans service)
+mvn -f parc/pom.xml test                         # 9 tests
+mvn -f locations/pom.xml test                    # 15 tests
+cd frontend && npm test -- --watch=false && cd ..  # 15 tests
+
+# contrôles fonctionnels : services FRAÎCHEMENT démarrés, avec l'agent
+node resources/verifier-fonctionnel.mjs         # 21 contrôles
+
+# sentinelle de confidentialité : après des scénarios, Jaeger en marche
+node resources/verifier-confidentialite.mjs --journaux journaux
+```
+
+Résultats obtenus (dossier `preuves/c3/`) : 9 + 15 + 15 tests passent,
+21/21 contrôles, sentinelle OK sur 5 sources (2 fichiers de journal, spans
+de `locations`, `parc` et `velos-frontend`).
+
+Dans les tests du frontal, `trace_id` vaut `000…0` : aucun SDK n'y est
+démarré, l'API OpenTelemetry est alors sans effet, ce qui est attendu.
+
+---
+
+## 8. Dépannage
 
 | Symptôme | Cause | Remède |
-|------------------|------------|------------------|
-| *Could not find artifact* `hai913i-tp1-analyzer:0.1.0` | le TP 1 n'est pas installé dans `~/.m2` | `mvn clean install -DskipTests` dans `static-analysis-jdt/static-analysis/starter`, puis relancer |
-| *Unable to access jarfile* | JAR absent (`mvn clean test` supprime `target/` sans reconstruire) | `mvn clean package` |
-| `SecurityException:` *Invalid signature file digest* | les JAR d'Eclipse sont signés et leurs signatures ne valent plus dans le JAR fusionné | filtre `shade` qui exclut `META-INF/*.SF`, `*.DSA`, `*.RSA`, `*.EC` (déjà présent dans `pom.xml`) |
-| *release version 17 not supported*, ou `UnsupportedClassVersionError` | Maven ou `java` utilisent un autre JDK | fixer `JAVA_HOME` sur le JDK 17 (§ 2), vérifier `java -version` et `mvn -v` |
-| Tests du chemin 1 en échec : dossier introuvable | les deux dépôts ne sont pas côte à côte | respecter la structure du § 1.3 |
-| Dans IntelliJ, les classes du TP 1 sont en rouge | projet Maven non rechargé | Maven → *Reload All Maven Projects* ; SDK du projet = 17 |
-| *Lecture des faits impossible : aucun fichier .java* (code 2) | le dossier ne contient ni sources Java ni `*-classes.csv` | passer la racine du projet Java ou le dossier des CSV |
-| *plusieurs jeux de données dans …* (code 2) | plusieurs `*-classes.csv` dans le même dossier | ajouter `--prefix <préfixe>` |
-| *argument inconnu* ou *valeur de* `--cp` *invalide* (code 1) | argument mal écrit | voir l'usage affiché ; `--cp` attend un nombre avec un point (`0.025`) |
-| *dot: command not found* | Graphviz absent | `brew install graphviz` (macOS), ou coller le `.dot` dans un outil Graphviz en ligne |
-| Accents illisibles dans la console Windows | page de codes non UTF-8 | `chcp 65001` avant l'exécution (la sortie de l'outil est en UTF-8) |
+|----------|-------|--------|
+| `Cannot connect to the Docker daemon` | Docker Desktop arrêté | le lancer (`open -a Docker`), attendre, relancer `docker compose … up -d` |
+| `Les deux services doivent etre demarres` | un service n'écoute pas | démarrer `parc` puis `locations` (§ 4) |
+| `verifier-fonctionnel` échoue après des scénarios | l'état du parc a changé | redémarrer les deux services, relancer le contrôle en premier |
+| aucun service dans Jaeger | agent absent, ou Collector arrêté | `node resources/telecharger-agent.mjs` ; vérifier `docker ps` |
+| `trace_id=` vide dans la console | service lancé sans `-javaagent` | relancer avec la commande du § 4 |
+| le navigateur et `locations` dans **deux** traces | `traceparent` refusé par CORS, ou navigateur non rafraîchi | vérifier `ConfigurationCors` ; recharger la page ; F12 → Network : l'en-tête `traceparent` doit partir vers 8080 |
+| `lire-trace` ne trouve pas la trace | export par lots, ou Jaeger redémarré | attendre 2–3 s ; Jaeger garde ses traces en mémoire seulement |
+| `zsh: command not found: #` | ligne de commentaire collée dans zsh | sans effet ; ne copier que les commandes |
+| port 8080 ou 8081 déjà pris | ancien processus encore actif | `lsof -i :8080` puis arrêter le processus |
+
+---
+
+## 9. Ce qui n'est délibérément pas collecté
+
+- mot de passe, adresse électronique complète, objet `DemandeLocation`
+  entier (son `toString()` contient le mot de passe), corps HTTP ;
+- seul le **domaine** de l'abonné est journalisé (`location.ouverte`) ;
+- aucun journal dans les contrôleurs, les dépôts ni `GestionErreurs` :
+  l'agent décrit déjà route, statut, durée et SQL (paramètres SQL masqués
+  par `?`) ;
+- aucune métrique.
+
+Pour retirer aussi les attributs de ressource liés au poste, ajouter aux deux
+commandes Java :
+`-Dotel.resource.disabled.keys=host.name,process.command_args,process.executable.path`.
+
+---
+
+## 10. Bonus
+
+Aucun bonus (partie D) n'a été traité.
+
+---
+
+## 11. Structure du rendu
+
+```
+velos-tp3/        le code (source/ dans l'archive) : parc, locations, frontend,
+                  observabilite, scenarios, resources, examples, scripts
+preuves/          journaux, arbres de traces, captures, sorties des contrôles (a0 … c3)
+rapport/          grille A1 et diagnostic C2 (sources du compte-rendu)
+```
+
+La vidéo de démonstration est référencée dans `liens.txt` et dans le
+compte-rendu.
