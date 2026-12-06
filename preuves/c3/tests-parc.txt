@@ -1,0 +1,61 @@
+[INFO] Scanning for projects...
+[INFO] 
+[INFO] --------------------------< hai913i.tp3:parc >--------------------------
+[INFO] Building TP3 — service du parc de vélos 1.0.0
+[INFO]   from pom.xml
+[INFO] --------------------------------[ jar ]---------------------------------
+[INFO] 
+[INFO] --- clean:3.5.0:clean (default-clean) @ parc ---
+[INFO] Deleting /Users/yagmuraydemir/Documents/GitHub/Observabilite_logicielle/velos-tp3/parc/target
+[INFO] 
+[INFO] --- resources:3.5.0:resources (default-resources) @ parc ---
+[INFO] Copying 1 resource from src/main/resources to target/classes
+[INFO] Copying 0 resource from src/main/resources to target/classes
+[INFO] 
+[INFO] --- compiler:3.15.0:compile (default-compile) @ parc ---
+[INFO] Recompiling the module because of changed source code.
+[INFO] Compiling 22 source files with javac [debug parameters release 17] to target/classes
+[INFO] 
+[INFO] --- resources:3.5.0:testResources (default-testResources) @ parc ---
+[INFO] skip non existing resourceDirectory /Users/yagmuraydemir/Documents/GitHub/Observabilite_logicielle/velos-tp3/parc/src/test/resources
+[INFO] 
+[INFO] --- compiler:3.15.0:testCompile (default-testCompile) @ parc ---
+[INFO] Recompiling the module because of changed dependency.
+[INFO] Compiling 1 source file with javac [debug parameters release 17] to target/test-classes
+[INFO] 
+[INFO] --- surefire:3.5.6:test (default-test) @ parc ---
+[INFO] Using auto detected provider org.apache.maven.surefire.junitplatform.JUnitPlatformProvider
+[INFO] 
+[INFO] -------------------------------------------------------
+[INFO]  T E S T S
+[INFO] -------------------------------------------------------
+[INFO] Running hai913i.tp3.parc.service.ServiceParcTest
+12:27:12.679 [main] INFO org.springframework.test.context.support.AnnotationConfigContextLoaderUtils -- Could not detect default configuration classes for test class [hai913i.tp3.parc.service.ServiceParcTest]: ServiceParcTest does not declare any static, non-private, non-final, nested classes annotated with @Configuration.
+12:27:12.738 [main] INFO org.springframework.boot.test.context.SpringBootTestContextBootstrapper -- Found @SpringBootConfiguration hai913i.tp3.parc.Application for test class hai913i.tp3.parc.service.ServiceParcTest
+12:27:12.776 [main] INFO org.springframework.test.context.support.AnnotationConfigContextLoaderUtils -- Could not detect default configuration classes for test class [hai913i.tp3.parc.service.ServiceParcTest]: ServiceParcTest does not declare any static, non-private, non-final, nested classes annotated with @Configuration.
+12:27:12.777 [main] INFO org.springframework.boot.test.context.SpringBootTestContextBootstrapper -- Found @SpringBootConfiguration hai913i.tp3.parc.Application for test class hai913i.tp3.parc.service.ServiceParcTest
+12:27:12.955 INFO  [ServiceParcTest] Starting ServiceParcTest using Java 17.0.16 with PID 45247 (started by yagmuraydemir in /Users/yagmuraydemir/Documents/GitHub/Observabilite_logicielle/velos-tp3/parc)  {trace_id= span_id=}
+12:27:12.961 INFO  [ServiceParcTest] No active profile set, falling back to 1 default profile: "default"  {trace_id= span_id=}
+12:27:14.611 INFO  [ServiceParcTest] Started ServiceParcTest in 1.802 seconds (process running for 2.306)  {trace_id= span_id=}
+OpenJDK 64-Bit Server VM warning: Sharing is only supported for boot loader classes because bootstrap classpath has been appended
+12:27:15.199 WARN  [ServiceParc] parc.retrait_refuse station.code="ST-GARE" motif="aucun_velo" {trace_id= span_id=}
+12:27:15.215 WARN  [ServiceParc] parc.retrait_refuse station.code="ST-PEYROU" motif="station_hors_service" {trace_id= span_id=}
+[INFO] Tests run: 9, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 2.642 s -- in hai913i.tp3.parc.service.ServiceParcTest
+[INFO] 
+[INFO] Results:
+[INFO] 
+[INFO] Tests run: 9, Failures: 0, Errors: 0, Skipped: 0
+[INFO] 
+[INFO] 
+[INFO] --- jar:3.5.1:jar (default-jar) @ parc ---
+[INFO] Building jar: /Users/yagmuraydemir/Documents/GitHub/Observabilite_logicielle/velos-tp3/parc/target/parc.jar
+[INFO] 
+[INFO] --- spring-boot:4.1.1:repackage (repackage) @ parc ---
+[INFO] Replacing main artifact /Users/yagmuraydemir/Documents/GitHub/Observabilite_logicielle/velos-tp3/parc/target/parc.jar with repackaged archive, adding nested dependencies in BOOT-INF/.
+[INFO] The original artifact has been renamed to /Users/yagmuraydemir/Documents/GitHub/Observabilite_logicielle/velos-tp3/parc/target/parc.jar.original
+[INFO] ------------------------------------------------------------------------
+[INFO] BUILD SUCCESS
+[INFO] ------------------------------------------------------------------------
+[INFO] Total time:  4.800 s
+[INFO] Finished at: 2026-12-06T12:27:15+01:00
+[INFO] ------------------------------------------------------------------------

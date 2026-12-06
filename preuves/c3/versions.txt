@@ -1,0 +1,11 @@
+ProductName:		macOS
+ProductVersion:		14.6.1
+BuildVersion:		23G93
+openjdk version "17.0.16" 2025-07-15 LTS
+OpenJDK Runtime Environment Microsoft-11926164 (build 17.0.16+8-LTS)
+OpenJDK 64-Bit Server VM Microsoft-11926164 (build 17.0.16+8-LTS, mixed mode, sharing)
+Apache Maven 3.9.12 (848fbb4bf2d427b72bdb2471c22fced7ebd9a7a1)
+v20.20.2
+10.8.2
+Docker version 29.9.3, build 5457199
+Docker Compose version v5.7.0
