@@ -1,0 +1,11 @@
+
+trace 0c446fb88e79760f084795dec687c040   5 span(s)
+--------------------------------------------------------------------------------------------
+POST /locations/{reference}/restitution           8.0 ms  100 %  ####################  locations
+  LocationJpa.findById                            0.9 ms   12 %  ##..................  locations
+    Session.find hai913i.tp3.locations.depot      0.5 ms    6 %  #...................  locations
+      SELECT locations.location                   0.1 ms    2 %  #...................  locations
+    Transaction.commit                            0.1 ms    1 %  #...................  locations
+--------------------------------------------------------------------------------------------
+services traverses : locations
+tracers : io.opentelemetry.spring-data-1.8 | io.opentelemetry.jdbc | io.opentelemetry.tomcat-10.0 | io.opentelemetry.hibernate-6.0

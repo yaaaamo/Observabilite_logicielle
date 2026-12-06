@@ -1,0 +1,9 @@
+
+trace 8932ac81af53ec6a46d41e19816b4552   3 span(s)
+--------------------------------------------------------------------------------------------
+POST /locations                                  12.2 ms  100 %  ####################  locations  ERREUR
+  location.ouverture                              9.8 ms   80 %  ################....  locations  ERREUR
+    POST                                          0.9 ms    8 %  ##..................  locations  ERREUR
+--------------------------------------------------------------------------------------------
+services traverses : locations
+tracers : hai913i.tp3.locations | io.opentelemetry.tomcat-10.0 | io.opentelemetry.java-http-client

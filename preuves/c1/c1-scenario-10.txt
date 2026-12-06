@@ -1,0 +1,8 @@
+=== 10. location pendant que le parc est arrêté
+  but : Q2 — l'autre service ne répond PAS (≠ il répond non). Dans le journal : location.refusee en ERROR, motif parc_injoignable, avec la pile. Dans la trace : location.ouverture en erreur, span client sans span serveur du parc.
+  ouverture (ST-COMEDIE), parc arrêté 503     17 ms   trace 8932ac81af53ec6a46d41e19816b4552
+  à regarder :
+    node examples/lire-trace.mjs --trace 8932ac81af53ec6a46d41e19816b4552
+    node examples/relier-journal-trace.mjs --journal journaux/locations.log --trace 8932ac81af53ec6a46d41e19816b4552
+
+Laisser 2 à 3 secondes au Collector avant de relire les traces.

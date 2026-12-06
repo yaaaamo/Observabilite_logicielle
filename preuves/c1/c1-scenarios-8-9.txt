@@ -1,0 +1,19 @@
+=== 8. rapport, deux fois de suite
+  but : Q1 — séparer le coût FIXE de l'échauffement. Dans la trace : parc.consolidation_indice reste ≈ 500 ms aux deux appels, alors que LocationJpa.countByCodeDepart chute au second (échauffement de la JVM/Hibernate).
+  ouverture (ST-MOSSON)              201    430 ms   trace 0832bdd09116d5af42bc47cbaa2f4667
+  rapport L-0001 — 1er appel         200    630 ms   trace 6d6be197fe155607c08b9292d99bbf89
+  rapport L-0001 — 2e appel          200    524 ms   trace ffc12e8a245e2c466c49b75b1908e6f1
+  à regarder :
+    node examples/lire-trace.mjs --trace 6d6be197fe155607c08b9292d99bbf89
+    node examples/lire-trace.mjs --trace ffc12e8a245e2c466c49b75b1908e6f1
+
+=== 9. restitution, deux fois
+  but : Q2 — un échec qui vient de LOCATIONS, pas du parc. Dans la trace du 2e appel : statut 409, LocationJpa.findById, et AUCUN appel au parc. Révèle aussi une limite assumée : la restitution n'a ni span métier ni journal de refus.
+  ouverture (ST-ARCEAUX)             201     23 ms   trace 18bfcdefc098f5c6057c1c38fb502366
+  restitution L-0002 — 1re           200     77 ms   trace 67ba499e12a81742f103036a29bb7a55
+  restitution L-0002 — 2e            409     10 ms   trace 0c446fb88e79760f084795dec687c040
+  à regarder :
+    node examples/lire-trace.mjs --trace 0c446fb88e79760f084795dec687c040
+    grep 67ba499e12a81742f103036a29bb7a55 journaux/locations.log     (location.cloturee)
+
+Laisser 2 à 3 secondes au Collector avant de relire les traces.
