@@ -29,3 +29,6 @@ Thumbs.db
 # Journaux et captures locales
 *.log
 captures/
+
+# journaux d execution (archives comprises) : les preuves sont dans ../preuves/journaux
+journaux/
