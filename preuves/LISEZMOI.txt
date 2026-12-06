@@ -1,0 +1,15 @@
+Preuves — organisation par étape du sujet (a0 ... d3), référencée telle quelle
+dans Compte-Rendu.pdf et README.pdf.
+
+Correspondance avec la structure suggérée par le sujet :
+  journaux/     journaux enregistrés (locations.log, parc.log, format JSON ECS)
+                + a2/ (journaux de l'étape A2)
+  traces/       b1/ b2/ b3/ b4/  : arbres de traces (lire-trace), trace JSON,
+                captures Jaeger, corrélation journal <-> trace
+  diagnostics/  c2/ : Q1 (rapport lent) et Q2 (échecs), arbres et journaux
+                c1/ : sorties des scénarios ajoutés qui les ont produits
+
+Autres :
+  a0/  socle fonctionnel, services muets      a3-confidentialite.txt  sentinelle
+  c3/  validation (21 contrôles, tests, sentinelle, copie fraîche, versions)
+  d2/  bonus D2 (Collector, avant/après)      d3/  bonus D3/D4 (métrique, Prometheus)
