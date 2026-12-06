@@ -1,0 +1,209 @@
+
+trace 4d8c409c6bf107e76fa834d7465111e3   33 span(s)
+--------------------------------------------------------------------------------------------
+POST /locations/{reference}/restitution          71.7 ms  100 %  ####################  locations
+  LocationJpa.findById                            0.9 ms    1 %  #...................  locations
+    Session.find hai913i.tp3.locations.depot      0.5 ms    1 %  #...................  locations
+      SELECT locations.location                   0.1 ms    0 %  #...................  locations
+    Transaction.commit                            0.1 ms    0 %  #...................  locations
+  POST                                           54.0 ms   75 %  ###############.....  locations
+    POST /stations/{code}/depot                  52.6 ms   73 %  ###############.....  parc
+      StationJpa.findById                         0.8 ms    1 %  #...................  parc
+        Session.find hai913i.tp3.parc.depot.      0.4 ms    1 %  #...................  parc
+          SELECT parc.station                     0.1 ms    0 %  #...................  parc
+        Transaction.commit                        0.1 ms    0 %  #...................  parc
+      VeloJpa.findById                            0.8 ms    1 %  #...................  parc
+        Session.find hai913i.tp3.parc.depot.      0.3 ms    0 %  #...................  parc
+          SELECT parc.velo                        0.1 ms    0 %  #...................  parc
+        Transaction.commit                        0.1 ms    0 %  #...................  parc
+      VeloJpa.countByCodeStation                  1.9 ms    3 %  #...................  parc
+        SELECT hai913i.tp3.parc.depot.jpa.Ve      0.8 ms    1 %  #...................  parc
+          SELECT parc.velo                        0.1 ms    0 %  #...................  parc
+      VeloJpa.findById                            0.4 ms    1 %  #...................  parc
+        Session.find hai913i.tp3.parc.depot.      0.3 ms    0 %  #...................  parc
+          SELECT parc.velo                        0.0 ms    0 %  #...................  parc
+      Transaction.commit                          0.6 ms    1 %  #...................  parc
+        UPDATE parc.velo                          0.2 ms    0 %  #...................  parc
+      VeloJpa.countByCodeStationAndEtat           0.7 ms    1 %  #...................  parc
+        SELECT hai913i.tp3.parc.depot.jpa.Ve      0.3 ms    0 %  #...................  parc
+          SELECT parc.velo                        0.1 ms    0 %  #...................  parc
+  LocationJpa.findById                            0.8 ms    1 %  #...................  locations
+    Session.find hai913i.tp3.locations.depot      0.7 ms    1 %  #...................  locations
+      SELECT locations.location                   0.1 ms    0 %  #...................  locations
+  LocationJpa.save                                0.2 ms    0 %  #...................  locations
+    Session.merge hai913i.tp3.locations.depo      0.1 ms    0 %  #...................  locations
+  Transaction.commit                              8.0 ms   11 %  ##..................  locations
+    UPDATE locations.location                     0.3 ms    0 %  #...................  locations
+--------------------------------------------------------------------------------------------
+services traverses : parc, locations
+tracers : io.opentelemetry.jdbc | io.opentelemetry.spring-data-1.8 | io.opentelemetry.hibernate-6.0 | io.opentelemetry.tomcat-10.0 | io.opentelemetry.java-http-client
+
+trace 1c59fa83a9e14abb049c198ab34b14a7   18 span(s)
+--------------------------------------------------------------------------------------------
+GET /locations/{reference}/rapport              615.7 ms  100 %  ####################  locations
+  LocationJpa.findById                            3.1 ms    1 %  #...................  locations
+    Session.find hai913i.tp3.locations.depot      1.5 ms    0 %  #...................  locations
+      SELECT locations.location                   0.2 ms    0 %  #...................  locations
+    Transaction.commit                            0.1 ms    0 %  #...................  locations
+  GET                                           518.9 ms   84 %  #################...  locations
+    GET /stations/{code}/indice-rotation        517.1 ms   84 %  #################...  parc
+      parc.consolidation_indice                 509.9 ms   83 %  #################...  parc
+        StationJpa.findById                       0.8 ms    0 %  #...................  parc
+          Session.find hai913i.tp3.parc.depo      0.4 ms    0 %  #...................  parc
+            SELECT parc.station                   0.1 ms    0 %  #...................  parc
+          Transaction.commit                      0.1 ms    0 %  #...................  parc
+        VeloJpa.findByCodeStationOrderByIden      2.8 ms    0 %  #...................  parc
+          SELECT hai913i.tp3.parc.depot.jpa.      1.5 ms    0 %  #...................  parc
+            SELECT parc.velo                      0.2 ms    0 %  #...................  parc
+  LocationJpa.countByCodeDepart                  85.4 ms   14 %  ###.................  locations
+    SELECT hai913i.tp3.locations.depot.jpa.L      8.0 ms    1 %  #...................  locations
+      SELECT locations.location                   1.3 ms    0 %  #...................  locations
+--------------------------------------------------------------------------------------------
+services traverses : parc, locations
+tracers : io.opentelemetry.jdbc | io.opentelemetry.spring-data-1.8 | io.opentelemetry.hibernate-6.0 | io.opentelemetry.tomcat-10.0 | io.opentelemetry.opentelemetry-instrumentation-annotations-1.16 | io.opentelemetry.java-http-client
+
+trace 9f1f4854b1f21a27eef5876c168e73a1   2 span(s)
+--------------------------------------------------------------------------------------------
+POST /locations                                   2.2 ms  100 %  ####################  locations
+  location.ouverture                              0.7 ms   31 %  ######..............  locations  ERREUR
+--------------------------------------------------------------------------------------------
+services traverses : locations
+tracers : hai913i.tp3.locations | io.opentelemetry.tomcat-10.0
+
+trace dc3ee2eeb68ed1ae0b16d378dba305fb   8 span(s)
+--------------------------------------------------------------------------------------------
+POST /locations                                   8.4 ms  100 %  ####################  locations  ERREUR
+  location.ouverture                              6.6 ms   79 %  ################....  locations  ERREUR
+    POST                                          4.2 ms   50 %  ##########..........  locations  ERREUR
+      POST /stations/{code}/retrait               2.7 ms   32 %  ######..............  parc  ERREUR
+        StationJpa.findById                       0.9 ms   10 %  ##..................  parc
+          Session.find hai913i.tp3.parc.depo      0.5 ms    5 %  #...................  parc
+            SELECT parc.station                   0.1 ms    1 %  #...................  parc
+          Transaction.commit                      0.1 ms    1 %  #...................  parc
+--------------------------------------------------------------------------------------------
+services traverses : parc, locations
+tracers : io.opentelemetry.jdbc | io.opentelemetry.spring-data-1.8 | io.opentelemetry.hibernate-6.0 | io.opentelemetry.tomcat-10.0 | hai913i.tp3.locations | io.opentelemetry.java-http-client
+
+trace f8e3b412348eb06dabae72e332b2aa19   11 span(s)
+--------------------------------------------------------------------------------------------
+POST /locations                                  32.2 ms  100 %  ####################  locations
+  location.ouverture                             27.6 ms   86 %  #################...  locations  ERREUR
+    POST                                         14.5 ms   45 %  #########...........  locations  ERREUR
+      POST /stations/{code}/retrait              12.6 ms   39 %  ########............  parc
+        StationJpa.findById                       0.8 ms    3 %  #...................  parc
+          Session.find hai913i.tp3.parc.depo      0.4 ms    1 %  #...................  parc
+            SELECT parc.station                   0.1 ms    0 %  #...................  parc
+          Transaction.commit                      0.1 ms    0 %  #...................  parc
+        VeloJpa.findByCodeStationAndEtatOrde      0.7 ms    2 %  #...................  parc
+          SELECT hai913i.tp3.parc.depot.jpa.      0.3 ms    1 %  #...................  parc
+            SELECT parc.velo                      0.1 ms    0 %  #...................  parc
+--------------------------------------------------------------------------------------------
+services traverses : parc, locations
+tracers : io.opentelemetry.jdbc | io.opentelemetry.spring-data-1.8 | io.opentelemetry.hibernate-6.0 | io.opentelemetry.tomcat-10.0 | hai913i.tp3.locations | io.opentelemetry.java-http-client
+
+trace 03d005db2591bb165c46e4fc18a2395f   27 span(s)
+--------------------------------------------------------------------------------------------
+POST /locations                                 453.6 ms  100 %  ####################  locations
+  location.ouverture                            403.8 ms   89 %  ##################..  locations
+    POST                                         23.6 ms    5 %  #...................  locations
+      POST /stations/{code}/retrait              21.8 ms    5 %  #...................  parc
+        StationJpa.findById                       1.4 ms    0 %  #...................  parc
+          Session.find hai913i.tp3.parc.depo      0.6 ms    0 %  #...................  parc
+            SELECT parc.station                   0.1 ms    0 %  #...................  parc
+          Transaction.commit                      0.1 ms    0 %  #...................  parc
+        VeloJpa.findByCodeStationAndEtatOrde      3.2 ms    1 %  #...................  parc
+          SELECT hai913i.tp3.parc.depot.jpa.      1.3 ms    0 %  #...................  parc
+            SELECT parc.velo                      0.2 ms    0 %  #...................  parc
+        VeloJpa.findById                          0.5 ms    0 %  #...................  parc
+          Session.find hai913i.tp3.parc.depo      0.3 ms    0 %  #...................  parc
+            SELECT parc.velo                      0.1 ms    0 %  #...................  parc
+        Transaction.commit                        7.4 ms    2 %  #...................  parc
+          UPDATE parc.velo                        0.3 ms    0 %  #...................  parc
+        VeloJpa.countByCodeStationAndEtat         0.8 ms    0 %  #...................  parc
+          SELECT hai913i.tp3.parc.depot.jpa.      0.4 ms    0 %  #...................  parc
+            SELECT parc.velo                      0.1 ms    0 %  #...................  parc
+    LocationJpa.count                           299.7 ms   66 %  #############.......  locations
+      SELECT hai913i.tp3.locations.depot.jpa     80.1 ms   18 %  ####................  locations
+        SELECT locations.location                 2.7 ms    1 %  #...................  locations
+    LocationJpa.save                             27.2 ms    6 %  #...................  locations
+      Session.merge hai913i.tp3.locations.de     25.6 ms    6 %  #...................  locations
+        SELECT locations.location                 0.4 ms    0 %  #...................  locations
+    Transaction.commit                           17.2 ms    4 %  #...................  locations
+      INSERT locations.location                   1.1 ms    0 %  #...................  locations
+--------------------------------------------------------------------------------------------
+services traverses : parc, locations
+tracers : io.opentelemetry.jdbc | io.opentelemetry.spring-data-1.8 | io.opentelemetry.hibernate-6.0 | io.opentelemetry.tomcat-10.0 | hai913i.tp3.locations | io.opentelemetry.java-http-client
+
+trace 8f6e2727a75236321252496d4c671e44   24 span(s)
+--------------------------------------------------------------------------------------------
+GET /stations                                    14.5 ms  100 %  ####################  locations
+  GET                                            12.4 ms   85 %  #################...  locations
+    GET /stations                                 8.3 ms   57 %  ###########.........  parc
+      StationJpa.findAllByOrderByCodeAsc          1.6 ms   11 %  ##..................  parc
+        SELECT hai913i.tp3.parc.depot.jpa.St      1.1 ms    7 %  #...................  parc
+          SELECT parc.station                     0.1 ms    1 %  #...................  parc
+      VeloJpa.countByCodeStationAndEtat           1.8 ms   12 %  ##..................  parc
+        SELECT hai913i.tp3.parc.depot.jpa.Ve      1.0 ms    7 %  #...................  parc
+          SELECT parc.velo                        0.2 ms    2 %  #...................  parc
+      VeloJpa.countByCodeStationAndEtat           0.9 ms    7 %  #...................  parc
+        SELECT hai913i.tp3.parc.depot.jpa.Ve      0.5 ms    4 %  #...................  parc
+          SELECT parc.velo                        0.2 ms    1 %  #...................  parc
+      VeloJpa.countByCodeStationAndEtat           0.6 ms    4 %  #...................  parc
+        SELECT hai913i.tp3.parc.depot.jpa.Ve      0.3 ms    2 %  #...................  parc
+          SELECT parc.velo                        0.1 ms    1 %  #...................  parc
+      VeloJpa.countByCodeStationAndEtat           0.6 ms    4 %  #...................  parc
+        SELECT hai913i.tp3.parc.depot.jpa.Ve      0.3 ms    2 %  #...................  parc
+          SELECT parc.velo                        0.1 ms    1 %  #...................  parc
+      VeloJpa.countByCodeStationAndEtat           0.4 ms    3 %  #...................  parc
+        SELECT hai913i.tp3.parc.depot.jpa.Ve      0.2 ms    2 %  #...................  parc
+          SELECT parc.velo                        0.1 ms    1 %  #...................  parc
+      VeloJpa.countByCodeStationAndEtat           0.4 ms    3 %  #...................  parc
+        SELECT hai913i.tp3.parc.depot.jpa.Ve      0.2 ms    2 %  #...................  parc
+          SELECT parc.velo                        0.1 ms    1 %  #...................  parc
+--------------------------------------------------------------------------------------------
+services traverses : parc, locations
+tracers : io.opentelemetry.jdbc | io.opentelemetry.spring-data-1.8 | io.opentelemetry.hibernate-6.0 | io.opentelemetry.tomcat-10.0 | io.opentelemetry.java-http-client
+
+trace 7857879aa7932418bdc769ceb5770999   24 span(s)
+--------------------------------------------------------------------------------------------
+GET /stations                                   476.0 ms  100 %  ####################  locations
+  GET                                           294.0 ms   62 %  ############........  locations
+    GET /stations                               220.7 ms   46 %  #########...........  parc
+      StationJpa.findAllByOrderByCodeAsc         57.5 ms   12 %  ##..................  parc
+        SELECT hai913i.tp3.parc.depot.jpa.St      9.8 ms    2 %  #...................  parc
+          SELECT parc.station                     0.3 ms    0 %  #...................  parc
+      VeloJpa.countByCodeStationAndEtat          33.6 ms    7 %  #...................  parc
+        SELECT hai913i.tp3.parc.depot.jpa.Ve      5.7 ms    1 %  #...................  parc
+          SELECT parc.velo                        1.6 ms    0 %  #...................  parc
+      VeloJpa.countByCodeStationAndEtat           1.1 ms    0 %  #...................  parc
+        SELECT hai913i.tp3.parc.depot.jpa.Ve      0.7 ms    0 %  #...................  parc
+          SELECT parc.velo                        0.2 ms    0 %  #...................  parc
+      VeloJpa.countByCodeStationAndEtat           0.6 ms    0 %  #...................  parc
+        SELECT hai913i.tp3.parc.depot.jpa.Ve      0.3 ms    0 %  #...................  parc
+          SELECT parc.velo                        0.1 ms    0 %  #...................  parc
+      VeloJpa.countByCodeStationAndEtat           0.5 ms    0 %  #...................  parc
+        SELECT hai913i.tp3.parc.depot.jpa.Ve      0.3 ms    0 %  #...................  parc
+          SELECT parc.velo                        0.1 ms    0 %  #...................  parc
+      VeloJpa.countByCodeStationAndEtat           0.7 ms    0 %  #...................  parc
+        SELECT hai913i.tp3.parc.depot.jpa.Ve      0.4 ms    0 %  #...................  parc
+          SELECT parc.velo                        0.2 ms    0 %  #...................  parc
+      VeloJpa.countByCodeStationAndEtat           0.5 ms    0 %  #...................  parc
+        SELECT hai913i.tp3.parc.depot.jpa.Ve      0.3 ms    0 %  #...................  parc
+          SELECT parc.velo                        0.1 ms    0 %  #...................  parc
+--------------------------------------------------------------------------------------------
+services traverses : parc, locations
+tracers : io.opentelemetry.jdbc | io.opentelemetry.spring-data-1.8 | io.opentelemetry.hibernate-6.0 | io.opentelemetry.tomcat-10.0 | io.opentelemetry.java-http-client
+
+trace 8f8a3ce728d7662b33101ec91f38bb7c   1 span(s)
+--------------------------------------------------------------------------------------------
+CREATE table locations.location                   3.6 ms  100 %  ####################  locations
+--------------------------------------------------------------------------------------------
+services traverses : locations
+tracers : io.opentelemetry.jdbc
+
+trace d8a378198b950904305116a49cf68468   1 span(s)
+--------------------------------------------------------------------------------------------
+DROP table locations.location                     1.3 ms  100 %  ####################  locations
+--------------------------------------------------------------------------------------------
+services traverses : locations
+tracers : io.opentelemetry.jdbc

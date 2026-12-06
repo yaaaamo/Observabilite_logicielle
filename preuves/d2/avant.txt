@@ -1,0 +1,49 @@
+=== service « locations »
+  traces sur les deux dernières heures : 10
+  dont bruit CREATE/DROP table         : 2
+  attributs de ressource reçus (19) :
+      host.arch
+    ! host.name
+      os.description
+      os.type
+      os.version
+    ! process.command_args
+    ! process.executable.path
+      process.pid
+      process.runtime.description
+      process.runtime.name
+      process.runtime.version
+      service.instance.id
+      service.name
+      service.version
+      telemetry.distro.name
+      telemetry.distro.version
+      telemetry.sdk.language
+      telemetry.sdk.name
+      telemetry.sdk.version
+
+=== service « parc »
+  traces sur les deux dernières heures : 44
+  dont bruit CREATE/DROP table         : 4
+  attributs de ressource reçus (19) :
+      host.arch
+    ! host.name
+      os.description
+      os.type
+      os.version
+    ! process.command_args
+    ! process.executable.path
+      process.pid
+      process.runtime.description
+      process.runtime.name
+      process.runtime.version
+      service.instance.id
+      service.name
+      service.version
+      telemetry.distro.name
+      telemetry.distro.version
+      telemetry.sdk.language
+      telemetry.sdk.name
+      telemetry.sdk.version
+
+« ! » : attribut lié au poste de travail, visé par resource/minimisation.
