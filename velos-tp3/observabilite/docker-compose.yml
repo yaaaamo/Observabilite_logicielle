@@ -1,4 +1,4 @@
-# Collector + Jaeger. Versions épinglées pour la reproductibilité.
+# Collector + Jaeger + Prometheus. Versions épinglées pour la reproductibilité.
 services:
   collector:
     image: otel/opentelemetry-collector:0.162.0
@@ -9,6 +9,7 @@ services:
     ports:
       - "4317:4317"   # OTLP gRPC — les deux services Java
       - "4318:4318"   # OTLP HTTP — le navigateur (CORS)
+      - "8889:8889"   # D4 : métriques au format Prometheus (lecture directe possible)
     depends_on: [jaeger]
   jaeger:
     image: jaegertracing/jaeger:2.22.0
@@ -16,3 +17,14 @@ services:
     ports:
       - "16686:16686" # interface web
     expose: ["4317"]  # non publié : rien ne parle directement à Jaeger
+  # D4 : second backend, pour les MÉTRIQUES. Il vient chercher (pull) les
+  # séries que le Collector expose sur collector:8889.
+  prometheus:
+    image: prom/prometheus:v3.13.3
+    container_name: velos-prometheus
+    command: ["--config.file=/etc/prometheus/prometheus.yml"]
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    ports:
+      - "9090:9090"   # interface web et API de requête
+    depends_on: [collector]

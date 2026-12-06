@@ -1,13 +1,12 @@
 # OpenTelemetry Collector — velos-tp3.
 #
-# Recevoir (OTLP), traiter, exporter (Jaeger). Étape D2 : le Collector ne se
-# contente plus de relayer, il applique deux traitements justifiés, une fois
-# pour tous les services, sans toucher à leur code.
+# Recevoir (OTLP), traiter, exporter. Traces -> Jaeger ; métriques -> Prometheus.
+# D2 : deux traitements justifiés sur les traces. D3/D4 : pipeline des métriques.
 
 receivers:
   otlp:
     protocols:
-      # Services Java (agent) : gRPC.
+      # Services Java (agent).
       grpc:
         endpoint: 0.0.0.0:4317
       # Navigateur : HTTP, avec réponse au contrôle préalable CORS.
@@ -18,22 +17,16 @@ receivers:
           max_age: 7200
 
 processors:
-  # D2 (1) — FILTRAGE du bruit.
-  # Au démarrage, Hibernate crée puis détruit le schéma H2 : l'agent en fait
-  # des traces d'un seul span (« CREATE table … », « DROP table … ») qui ne
-  # correspondent à aucune requête d'un utilisateur. On écarte ces spans, et
-  # seulement eux (condition OTTL sur le nom).
+  # D2 (1) — FILTRAGE du bruit : spans « CREATE table … » / « DROP table … »
+  # émis au démarrage par Hibernate, sans rapport avec une requête.
   filter/bruit-demarrage:
     error_mode: ignore
     traces:
       span:
         - 'IsMatch(name, "^(CREATE|DROP) table")'
 
-  # D2 (2) — MINIMISATION des attributs de ressource.
-  # L'agent joint à CHAQUE span le nom de la machine et la ligne de commande
-  # complète du processus (qui contient le chemin du dossier personnel).
-  # Aucune de nos trois questions n'en a besoin, et la sentinelle ne les voit
-  # pas. service.name, service.instance.id et les versions sont conservés.
+  # D2 (2) — MINIMISATION : nom du poste et ligne de commande (qui contient le
+  # chemin du dossier personnel) retirés de chaque span et de chaque métrique.
   resource/minimisation:
     attributes:
       - key: host.name
@@ -43,7 +36,16 @@ processors:
       - key: process.executable.path
         action: delete
 
-  # Regrouper en lots : moins d'envois vers Jaeger. Toujours en dernier.
+  # D3/D4 — ne laisser passer vers Prometheus que la métrique du métier.
+  # Avec -Dotel.metrics.exporter=otlp, l'agent envoie aussi des dizaines de
+  # métriques de la JVM et de HTTP : ce n'est pas la question posée.
+  filter/metriques-metier:
+    error_mode: ignore
+    metrics:
+      metric:
+        - 'name != "locations.ouvertures"'
+
+  # Regrouper en lots. Toujours en dernier.
   batch:
     timeout: 1s
 
@@ -54,11 +56,18 @@ exporters:
       insecure: true
   debug:
     verbosity: basic
+  # D4 : expose les métriques au format Prometheus, que Prometheus vient lire.
+  prometheus:
+    endpoint: 0.0.0.0:8889
 
 service:
   pipelines:
     traces:
       receivers: [otlp]
-      # Ordre : écarter ce qui sera jeté, puis nettoyer, puis grouper.
       processors: [filter/bruit-demarrage, resource/minimisation, batch]
       exporters: [otlp_grpc/jaeger, debug]
+    # D3/D4 — même récepteur OTLP, autre traitement, autre backend.
+    metrics:
+      receivers: [otlp]
+      processors: [filter/metriques-metier, resource/minimisation, batch]
+      exporters: [prometheus]

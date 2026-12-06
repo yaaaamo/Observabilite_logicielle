@@ -22,6 +22,7 @@ import hai913i.tp3.locations.parc.StationInconnue;
 import io.opentelemetry.api.GlobalOpenTelemetry;
 import io.opentelemetry.api.common.AttributeKey;
 import io.opentelemetry.api.common.Attributes;
+import io.opentelemetry.api.metrics.LongCounter;
 import io.opentelemetry.api.trace.Span;
 import io.opentelemetry.api.trace.StatusCode;
 import io.opentelemetry.api.trace.Tracer;
@@ -64,6 +65,41 @@ public class ServiceLocations {
      */
     private static final Tracer TRACER =
             GlobalOpenTelemetry.getTracer("hai913i.tp3.locations", "1.0.0");
+
+    /*
+     * TP3 D3 — une MÉTRIQUE : le nombre de tentatives d'ouverture, par issue.
+     *
+     * Question : sur une période, quelle part des tentatives d'ouverture
+     * aboutit, et quand elles échouent, pour quel motif et à quelle station ?
+     * Les journaux et les traces décrivent chaque tentative UNE à UNE ; pour
+     * un taux ou une tendance, il faudrait les compter après coup. Un compteur
+     * agrège à la source, et coûte la même chose qu'il y ait 10 ou 10 000
+     * tentatives.
+     *
+     * Dimensions, toutes BORNÉES par construction :
+     *   resultat      : ouverte | refusee                                  (2)
+     *   motif         : aucun | abonne_refuse | station_inconnue | aucun_velo
+     *                   | parc_indisponible | parc_injoignable | inattendu (7)
+     *   station.code  : un des 6 codes RECONNUS par le parc, sinon
+     *                   « non_verifiee »                                   (7)
+     * Combinaisons réellement possibles : 22 séries au plus (voir le rapport).
+     *
+     * Jamais en dimension : location.reference, vélo, abonné, domaine.
+     * Le code de station envoyé par le client n'est repris QUE si le parc l'a
+     * reconnu : sinon, n'importe quel code inventé ouvrirait une série neuve.
+     *
+     * Sans agent (tests), le compteur est un no-op.
+     */
+    private static final LongCounter OUVERTURES =
+            GlobalOpenTelemetry.getMeter("hai913i.tp3.locations")
+                    .counterBuilder("locations.ouvertures")
+                    .setDescription("Tentatives d'ouverture de location, par issue")
+                    .setUnit("{ouverture}")
+                    .build();
+    private static final AttributeKey<String> RESULTAT = AttributeKey.stringKey("resultat");
+    private static final AttributeKey<String> MOTIF = AttributeKey.stringKey("motif");
+    private static final AttributeKey<String> STATION = AttributeKey.stringKey("station.code");
+    private static final String STATION_NON_VERIFIEE = "non_verifiee";
 
     private final LocationDepot depot;
     private final ParcDistant parc;
@@ -133,6 +169,9 @@ public class ServiceLocations {
                    .addKeyValue("velo.id", location.identifiantVelo())
                    .addKeyValue("abonne.domaine", domaine)
                    .log();
+                //  Le parc a retiré un vélo : la station est donc reconnue.
+                OUVERTURES.add(1, Attributes.of(
+                        RESULTAT, "ouverte", MOTIF, "aucun", STATION, codeStation));
                 return location;
             } catch (RuntimeException faute) {
                 Refus refus = Refus.de(faute);
@@ -141,6 +180,9 @@ public class ServiceLocations {
                 span.setAttribute("location.motif_refus", refus.motif());
                 span.setAttribute("location.origine_echec", refus.origine());
                 journaliserRefus(codeStation, faute, refus);
+                OUVERTURES.add(1, Attributes.of(
+                        RESULTAT, "refusee", MOTIF, refus.motif(),
+                        STATION, stationReconnue(refus) ? codeStation : STATION_NON_VERIFIEE));
                 throw faute;
             }
         } finally {
@@ -221,6 +263,16 @@ public class ServiceLocations {
             }
             return new Refus("inattendu", "locations", Level.ERROR);
         }
+    }
+
+    /**
+     * Vrai si le parc a REPONDU au sujet de cette station, et donc l'a reconnue :
+     * il n'avait pas de vélo à donner, ou la station est hors service.
+     * Faux si l'abonné a été refusé avant tout appel, si la station est inconnue,
+     * ou si le parc n'a pas répondu (D3 : borne la dimension station.code).
+     */
+    private static boolean stationReconnue(Refus refus) {
+        return "aucun_velo".equals(refus.motif()) || "parc_indisponible".equals(refus.motif());
     }
 
     /**

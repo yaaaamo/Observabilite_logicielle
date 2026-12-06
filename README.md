@@ -23,12 +23,14 @@ dans l'archive de rendu), sauf mention contraire.
 | `parc` | 8081 | stations et vélos ; appelé uniquement par `locations` |
 | Collector OpenTelemetry | 4317 (gRPC), 4318 (HTTP) | reçoit toute la télémétrie (Docker) |
 | Jaeger | 16686 | stocke et affiche les traces (Docker) |
+| Prometheus | 9090 | stocke les métriques, lues sur le Collector (`:8889`) — bonus D4 (Docker) |
 
 ```
 navigateur ──► locations ──► parc ──► H2          (requêtes HTTP)
     │              │           │
-    └──── OTLP ────┴─── OTLP ──┴──► Collector ──► Jaeger      (télémétrie)
-         (4318)        (4317)
+    └──── OTLP ────┴─── OTLP ──┴──► Collector ──► Jaeger       (traces)
+         (4318)        (4317)          │
+                                       └── :8889 ◄── Prometheus (métriques, pull)
 ```
 
 Chaque service a sa base H2 en mémoire, recréée à chaque démarrage. Les
@@ -38,11 +40,11 @@ journaux des deux services sont écrits dans `velos-tp3/journaux/`.
 
 | Où | Quoi |
 |----|------|
-| `observabilite/` | `docker-compose.yml` (Collector 0.162.0, Jaeger 2.22.0, versions épinglées) et `otel-collector-config.yaml` |
+| `observabilite/` | `docker-compose.yml` (Collector 0.162.0, Jaeger 2.22.0, Prometheus 3.13.3, versions épinglées), `otel-collector-config.yaml` (pipelines traces et métriques), `prometheus.yml`, outils de mesure `inspecter-jaeger.mjs` (D2) et `lire-metrique.mjs` (D3/D4) |
 | `parc/` et `locations/` — `pom.xml` | BOM OpenTelemetry 1.66.0, `opentelemetry-api`, `opentelemetry-instrumentation-annotations` 2.32.0 (pour l'instrumentation manuelle seulement) |
 | `*/application.properties` | journal de l'application en INFO ; console avec `trace_id`/`span_id` ; fichier `journaux/<service>.log` en JSON (format ECS) |
 | `parc/…/service/ServiceParc.java` | span par annotation `parc.consolidation_indice` (Q1) ; journal WARN `parc.retrait_refuse` |
-| `locations/…/service/ServiceLocations.java` | span explicite `location.ouverture` (attributs, événements, statut ERROR) ; journaux `location.ouverte`, `location.cloturee`, `location.refusee` |
+| `locations/…/service/ServiceLocations.java` | span explicite `location.ouverture` (attributs, événements, statut ERROR) ; journaux `location.ouverte`, `location.cloturee`, `location.refusee` ; compteur `locations.ouvertures` (bonus D3) |
 | `locations/…/configuration/ConfigurationCors.java` | en-têtes `traceparent` et `tracestate` autorisés (propagation depuis le navigateur) |
 | `frontend/src/app/core/observability/` | `telemetry-bootstrap.ts` (le seul fichier qui configure le SDK navigateur, expérimental), `observability.ts` (un span par geste), `journal-navigateur.ts` (journal JSON portant `trace_id`) |
 | `frontend/src/app/parc/` | `parc-store.ts` (gestes instrumentés), `parc-page.*` (TraceId du dernier geste affiché) |
@@ -59,8 +61,8 @@ passent, avec et sans instrumentation.
   son redémarrage.
 - L'agent ajoute à chaque span des attributs de ressource comme `host.name`
   et `process.command_args` (nom de la machine, chemin du dossier
-  personnel). Ils sont conservés en développement local ; voir § 9 pour les
-  retirer.
+  personnel). Le Collector les retire (bonus D2) ; ils ont toutefois déjà
+  quitté le processus (voir § 9 pour les retirer à la source).
 - L'instrumentation du navigateur est **expérimentale** : paquets épinglés,
   configuration isolée dans un seul fichier.
 
@@ -83,6 +85,7 @@ Testé sur :
 | Agent Java OpenTelemetry | 2.32.0 |
 | OpenTelemetry Collector | 0.162.0 (`otel/opentelemetry-collector`) |
 | Jaeger | 2.22.0 (`jaegertracing/jaeger`) |
+| Prometheus | 3.13.3 (`prom/prometheus`) — bonus D4 |
 | API OpenTelemetry Java | 1.66.0 · annotations 2.32.0 |
 | Bibliothèques navigateur | `@opentelemetry/api` 1.9.1, `browser-instrumentation` 0.8.1, `exporter-trace-otlp-http` 0.223.0, `instrumentation` 0.223.0, `resources` 2.12.0, `sdk-trace-base` 2.12.0, `sdk-trace-web` 2.12.0, `semantic-conventions` 1.43.0 |
 
@@ -117,18 +120,21 @@ docker compose -f observabilite/docker-compose.yml up -d
 # terminal 1 — le parc, avec l'agent
 node scripts/demarrer.mjs parc -javaagent:opentelemetry-javaagent.jar -Dotel.service.name=parc -Dotel.metrics.exporter=none -Dotel.logs.exporter=none
 
-# terminal 2 — les locations, avec l'agent
-node scripts/demarrer.mjs locations -javaagent:opentelemetry-javaagent.jar -Dotel.service.name=locations -Dotel.metrics.exporter=none -Dotel.logs.exporter=none
+# terminal 2 — les locations, avec l'agent (traces + la métrique du bonus D3)
+node scripts/demarrer.mjs locations -javaagent:opentelemetry-javaagent.jar -Dotel.service.name=locations -Dotel.metrics.exporter=otlp -Dotel.metric.export.interval=5000 -Dotel.logs.exporter=none
 
 # terminal 3 — l'interface web
 cd frontend && npm start
 ```
 
-- Interface : http://localhost:4200 — Jaeger : http://localhost:16686
+- Interface : http://localhost:4200 — Jaeger : http://localhost:16686 —
+  Prometheus : http://localhost:9090
 - Le démarrage est correct quand chaque service affiche
   `opentelemetry-javaagent - version: 2.32.0`.
-- `-Dotel.metrics.exporter=none -Dotel.logs.exporter=none` : le Collector n'a
-  qu'un pipeline de traces ; les journaux restent dans des fichiers.
+- `-Dotel.logs.exporter=none` : les journaux restent dans des fichiers.
+  `parc` n'exporte pas de métriques (`-Dotel.metrics.exporter=none`) ;
+  `locations` exporte les siennes toutes les 5 s, et le Collector ne laisse
+  passer vers Prometheus que `locations.ouvertures`.
 - Arrêt : `Ctrl-C` dans chaque terminal, puis
   `docker compose -f observabilite/docker-compose.yml down`.
 
@@ -241,6 +247,8 @@ démarré, l'API OpenTelemetry est alors sans effet, ce qui est attendu.
 | `trace_id=` vide dans la console | service lancé sans `-javaagent` | relancer avec la commande du § 4 |
 | le navigateur et `locations` dans **deux** traces | `traceparent` refusé par CORS, ou navigateur non rafraîchi | vérifier `ConfigurationCors` ; recharger la page ; F12 → Network : l'en-tête `traceparent` doit partir vers 8080 |
 | `lire-trace` ne trouve pas la trace | export par lots, ou Jaeger redémarré | attendre 2–3 s ; Jaeger garde ses traces en mémoire seulement |
+| Collector : `references processor … which is not configured` | un processeur cité dans un pipeline n'est pas défini | comparer `service.pipelines` et `processors` dans `otel-collector-config.yaml` |
+| `lire-metrique` : « aucune série » | `locations` lancé avec `metrics.exporter=none`, ou export pas encore fait | relancer avec la commande du § 4 ; attendre ≈ 10 s (export 5 s + lecture 5 s) |
 | `zsh: command not found: #` | ligne de commentaire collée dans zsh | sans effet ; ne copier que les commandes |
 | port 8080 ou 8081 déjà pris | ancien processus encore actif | `lsof -i :8080` puis arrêter le processus |
 
@@ -254,7 +262,8 @@ démarré, l'API OpenTelemetry est alors sans effet, ce qui est attendu.
 - aucun journal dans les contrôleurs, les dépôts ni `GestionErreurs` :
   l'agent décrit déjà route, statut, durée et SQL (paramètres SQL masqués
   par `?`) ;
-- aucune métrique.
+- une seule métrique, `locations.ouvertures`, aux dimensions bornées
+  (bonus D3) ; les autres métriques de l'agent sont écartées par le Collector.
 
 Pour retirer aussi les attributs de ressource liés au poste, ajouter aux deux
 commandes Java :
@@ -264,7 +273,47 @@ commandes Java :
 
 ## 10. Bonus
 
-Aucun bonus (partie D) n'a été traité.
+Traités : **D2, D3, D4**. Non traité : D1 (Spoon). Analyses complètes dans
+`rapport/D2-collector.md` et `rapport/D3-D4-metrique-prometheus.md`.
+
+### D2 — Faire travailler le Collector
+
+Deux processeurs sur le pipeline des traces : `filter/bruit-demarrage`
+(écarte les spans `CREATE table` / `DROP table` du démarrage) et
+`resource/minimisation` (retire `host.name`, `process.command_args`,
+`process.executable.path`). Rejouer la comparaison :
+
+```bash
+docker restart velos-jaeger
+# redémarrer parc et locations (§ 4), puis :
+node resources/scenarios.mjs
+node observabilite/inspecter-jaeger.mjs     # bruit CREATE/DROP et attributs de ressource
+```
+
+Mesuré (`preuves/d2/`) : `locations` 10 → 8 traces, bruit 2 → 0, attributs de
+ressource 19 → 16. Pour l'état « avant », remplacer la liste `processors` du
+pipeline `traces` par `[batch]` et redémarrer le Collector.
+
+### D3 — Une métrique
+
+`locations.ouvertures` (compteur), dimensions `resultat` (2), `motif` (7),
+`station.code` (6 codes reconnus par le parc + `non_verifiee`) : 22 séries au
+plus. Le code envoyé par le client n'est repris que si le parc l'a reconnu.
+
+### D4 — Prometheus
+
+```bash
+# services démarrés comme au § 4 (locations avec -Dotel.metrics.exporter=otlp)
+node resources/scenarios.mjs
+node scenarios/scenarios-c1.mjs
+# arrêter le parc, puis :
+node scenarios/scenarios-c1.mjs --parc-arrete
+sleep 12
+node observabilite/lire-metrique.mjs
+```
+
+Ou, dans http://localhost:9090 : `locations_ouvertures_total`.
+Mesuré (`preuves/d3/`) : 7 tentatives, 3 ouvertes (43 %), 7 séries sur 22.
 
 ---
 

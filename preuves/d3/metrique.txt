@@ -1,0 +1,12 @@
+métrique : locations_ouvertures_total   (7 série(s))
+------------------------------------------------------------------------
+resultat   motif                station        valeur
+ouverte    aucun                ST-ARCEAUX     1
+ouverte    aucun                ST-COMEDIE     1
+ouverte    aucun                ST-MOSSON      1
+refusee    abonne_refuse        non_verifiee   1
+refusee    aucun_velo           ST-GARE        1
+refusee    parc_indisponible    ST-PEYROU      1
+refusee    parc_injoignable     non_verifiee   1
+------------------------------------------------------------------------
+tentatives : 7   ouvertes : 3   taux de réussite : 43 %
